@@ -1,6 +1,6 @@
 # SC-1: pobieranie paczek, wdrożenia, profil konfiguracji i serwer MCP (spec)
 
-- **ID:** SC-1 (wiersz w `docs/roadmap.md`). **Data:** 2026-12-16. **Status:** zaakceptowany przez Tomka 2026-12-17.
+- **ID:** SC-1 (wiersz w `docs/roadmap.md`). **Data:** 2026-12-16. **Status:** zaakceptowany przez Tomka 2026-12-17; doprecyzowany po plan-review 2026-12-17 (`docs/superpowers/reviews/2026-12-17-sc-1-plan-review.md`: stany błędu i kopie zapasowe wdrożenia, ścieżki, MCP).
 - **Plan:** `docs/superpowers/plans/2026-12-16-sc-1-funkcje-konfigurowalne.md`.
 - **Zasada nadrzędna:** w repo nie ma żadnych danych konkretnej organizacji (nazwy firm i produktów, adresy IP, udziały sieciowe, nazwy usług i kontenerów). Wszystkie przykłady w kodzie, testach i dokumentacji są zmyślone i ogólne (`App A`, `\\server\builds\appA`, `D:\Apps\AppA`).
 
@@ -60,8 +60,8 @@ Jedna lista nazw plików chronionych w kodzie jest źródłem prawdy dla repozyt
 
 | Pole | Typ | Domyślnie | Znaczenie |
 |---|---|---|---|
-| `profilePath` | string \| null | null | ścieżka pliku profilu (lokalna albo UNC) |
-| `packagesRoot` | string \| null | null | folder roboczy pobrań (absolutny); null = pobieranie i wdrożenia zablokowane z komunikatem |
+| `profilePath` | string \| null | null | ścieżka pliku profilu (absolutna: lokalna albo UNC); względna = brak profilu z komunikatem |
+| `packagesRoot` | string \| null | null | folder roboczy pobrań (absolutny); null albo względny = pobieranie i wdrożenia zablokowane z komunikatem |
 | `dockerMode` | `"auto"` \| `"enabled"` \| `"disabled"` | `"auto"` | patrz 5.10 |
 
 Stary `settings.json` bez tych pól wczytuje się bez błędu i bez utraty istniejących wartości; zapis dopisuje nowe pola.
@@ -101,7 +101,7 @@ Stary `settings.json` bez tych pól wczytuje się bez błędu i bez utraty istni
 | `orderBy` | nie | `created` dla folderów, `modified` dla plików | `created` \| `modified` \| `name`; remis rozstrzyga nazwa malejąco |
 | `inner` | nie | — | tylko z `newestFolder`: wzorzec pliku w wybranym folderze (górny poziom); wiele dopasowań → najnowszy wg `modified` |
 | `action` | tak | — | `copy` \| `extract`; `extract` wymaga pliku `.zip` (z `newestFile` albo z `inner`) |
-| `target` | tak | — | podkatalog folderu roboczego: względny, bez `..`, nie zaczyna się od `_` (zarezerwowane: `_staging`, `_backups`) |
+| `target` | tak | — | podkatalog folderu roboczego: względny i niezakorzeniony (bez litery dysku i wiodącego `\`), bez segmentu `..`, nie zaczyna się od `_` (zarezerwowane: `_staging`, `_backups`), po rozwinięciu leży pod folderem roboczym; po połączeniu unikalny i niezagnieżdżony w innym `target` (bez wielkości liter) |
 
 **Wdrożenie (`deployments[]`):**
 
@@ -122,7 +122,7 @@ Stary `settings.json` bez tych pól wczytuje się bez błędu i bez utraty istni
 | `verifyTimeoutSeconds` | nie | 120 | łączny czas sprawdzania |
 | `keepBackups` | nie | 2 | liczba zachowywanych kopii zapasowych (≥ 1) |
 
-Wzorce: `*` i `?`, porównanie bez rozróżniania wielkości liter, ścieżki z `\`.
+Wzorce: `*` i `?`, porównanie bez rozróżniania wielkości liter, ścieżki z `\`. Limity czasu: liczby całkowite > 0. Nazwy w `stopServices` i `killOnStopTimeout` niepuste.
 
 ### 4.4 Plik profilu
 
@@ -130,7 +130,7 @@ Wzorce: `*` i `?`, porównanie bez rozróżniania wielkości liter, ścieżki z 
 { "schemaVersion": 1, "services": [ ... ], "logFiles": [ ... ], "packageSources": [ ... ], "deployments": [ ... ] }
 ```
 
-`services` i `logFiles` mają kształt elementów `services.json` i `logfiles.json`; `packageSources` i `deployments` jak w 4.3. Każda sekcja opcjonalna. `schemaVersion` wyższy niż obsługiwany = profil odrzucony z komunikatem „zaktualizuj aplikację”.
+`services` i `logFiles` mają kształt elementów `services.json` i `logfiles.json`; `packageSources` i `deployments` jak w 4.3. Każda sekcja opcjonalna. Brak `schemaVersion` = 1. `schemaVersion` wyższy niż obsługiwany = profil odrzucony z komunikatem „zaktualizuj aplikację”.
 
 ### 4.5 Łączenie
 
@@ -142,7 +142,7 @@ Wzorce: `*` i `?`, porównanie bez rozróżniania wielkości liter, ścieżki z 
 
 ### 4.6 Stan (`deploy-state.json`)
 
-Na źródło: tożsamość ostatnio pobranej paczki i czas. Na wdrożenie: tożsamość ostatnio **udanie** wdrożonej paczki, czas, manifest (lista ścieżek względnych plików wgranych przez ostatnią kopię), lista kopii zapasowych. **Tożsamość paczki:** `newestFile` = nazwa pliku + rozmiar + czas modyfikacji; `newestFolder` = nazwa folderu (+ nazwa i rozmiar pliku `inner`) + czas utworzenia; `wholeFolder` = brak tożsamości (zawsze traktowane jako nowe). Wyświetlana „wersja” = nazwa folderu albo pliku bez rozszerzenia. Uszkodzony albo brakujący plik stanu = stan pusty (bez pomijania wersji, bez sprzątania wg manifestu) i ostrzeżenie w dzienniku.
+Na źródło: tożsamość ostatnio pobranej paczki i czas. Na wdrożenie: tożsamość ostatnio **udanie** wdrożonej paczki, czas, tożsamość paczki obecnej w instalacji z informacją, czy jej przebieg się udał (zapisywana z manifestem w 5.3 krok 8), manifest (lista ścieżek względnych plików wgranych przez ostatnią kopię), lista kopii zapasowych (każda: poprzednia tożsamość instalacji z informacją o sukcesie; status `oczekująca` od rejestracji do kroku 8 oraz po nieudanym cofnięciu, potem `pełna`). **Tożsamość paczki:** `newestFile` = nazwa pliku + rozmiar + czas modyfikacji; `newestFolder` = nazwa folderu + czas utworzenia + (z `inner`: nazwa i rozmiar pliku `inner`; bez `inner`: liczba plików i łączny rozmiar folderu); `wholeFolder` = brak tożsamości (zawsze traktowane jako nowe). Brak tożsamości po którejkolwiek stronie porównania = paczki różne (nigdy „aktualne” ani „już wdrożone”). Wyświetlana „wersja” = nazwa folderu albo pliku bez rozszerzenia. Uszkodzony albo brakujący plik stanu = stan pusty (bez pomijania wersji, bez sprzątania wg manifestu) i ostrzeżenie w dzienniku.
 
 ## 5. Zachowanie
 
@@ -158,24 +158,24 @@ GUI wczytuje profil przy starcie i na przycisk „Odśwież profil”; proces MC
 6. Każdy błąd albo anulowanie: staging usunięty, stary wynik nietknięty, stan bez zmian. Niepowodzenie jednego źródła nie zatrzymuje pozostałych.
 
 ### 5.3 Wdrożenie
-1. Blokada wdrożenia i jego źródła (5.6). Walidacja: `installDir` istnieje; folder źródła `from` istnieje (inaczej „najpierw pobierz <from>”); wszystkie `stopServices` istnieją; `postDeploy.command` istnieje. Błąd = nic nie zmienione.
+1. Blokada wdrożenia i jego źródła (5.6). Walidacja: `installDir` istnieje; folder źródła `from` istnieje (inaczej „najpierw pobierz <from>”); wszystkie `stopServices` istnieją; `postDeploy.command` istnieje; najnowsza kopia zapasowa nie jest `oczekująca` (inaczej „niedokończone wdrożenie: przywróć”). Błąd = nic nie zmienione.
 2. Tożsamość źródła równa ostatnio udanie wdrożonej → „już wdrożone”, usługi nietknięte (chyba że `force`).
-3. Lista plików = pliki folderu źródła minus `excludeDirs`, `excludeFiles`, `compareFiles`.
+3. Lista plików = pliki folderu źródła minus `excludeDirs`, `excludeFiles`, `compareFiles`; pusta lista → błąd „brak plików do wdrożenia”, nic nie zmienione.
 4. Zatrzymanie usług w kolejności; przekroczony czas → zabicie procesów z `killOnStopTimeout` i dodatkowe 30 s; nadal działa albo brak listy → błąd: usługi zatrzymane w tym przebiegu zostają uruchomione z powrotem, pliki nietknięte. Brak uprawnień → błąd „wymagane uprawnienia administratora”, nic nie zmienione.
-5. Kopia zapasowa w `packagesRoot\_backups\<wdrożenie>\<czas>\`: pliki, które zostaną nadpisane, lista plików dodanych, pliki do usunięcia wg manifestu, poprzednia tożsamość i manifest.
-6. Kopia plików (nadpisanie) i sprzątanie: pliki z poprzedniego manifestu nieobecne w nowej liście są przenoszone do kopii zapasowej; pliki spoza manifestu nie są dotykane. Błąd w kroku 5–6 (plik zablokowany, brak miejsca) → automatyczne cofnięcie z kopii zapasowej, start usług, wynik „cofnięte: <powód>”.
-7. `compareFiles`: plik jest w instalacji i się różni → nie nadpisany, raport zawiera obie ścieżki i różnice (diff liniowy, przycięty); brak w instalacji → skopiowany; identyczny → nic.
-8. Manifest i kopia zapasowa zapisane w stanie (pliki w instalacji odpowiadają już nowej paczce).
+5. Kopia zapasowa w `packagesRoot\_backups\<wdrożenie>\<czas>\` (segment `<wdrożenie>` to bezpieczna nazwa wyprowadzona z `name`): pliki, które zostaną nadpisane, lista plików dodanych (także porównywanych, których brak w instalacji), pliki do usunięcia wg manifestu, poprzednia tożsamość instalacji i manifest; rejestrowana w stanie jako `oczekująca` przed pierwszym zapisem do instalacji. Poprzedni przebieg tej samej paczki padł w kroku 9 → nowa kopia nie powstaje, przebieg używa najnowszej (nadal opisuje stan sprzed nieudanej próby). Błąd tworzenia kopii → częściowa kopia usunięta, start usług, błąd, instalacja nietknięta.
+6. Kopia plików (nadpisanie) i sprzątanie: do kopii zapasowej przenoszone są pliki z poprzedniego manifestu, których nie ma w paczce wcale (przed odjęciem wykluczeń) i które nie pasują do bieżących `excludeDirs`, `excludeFiles`, `compareFiles`; pliki spoza manifestu nie są dotykane. Nowy manifest = pliki skopiowane w tym kroku. Błąd w kroku 6–7 (plik zablokowany, brak miejsca) → automatyczne cofnięcie z kopii zapasowej, start usług, wynik „cofnięte: <powód>”. Nieudane cofnięcie → błąd z listą nieodtworzonych plików, usługi zostają zatrzymane, kopia zostaje `oczekująca`.
+7. `compareFiles`: plik jest w instalacji i się różni → nie nadpisany, raport zawiera obie ścieżki i różnice (diff liniowy, przycięty); brak w instalacji → skopiowany (poza manifestem); identyczny → nic.
+8. Manifest, tożsamość instalacji (jeszcze bez sukcesu) i kopia zapasowa jako `pełna` zapisane w stanie (pliki w instalacji odpowiadają już nowej paczce).
 9. `postDeploy`: kod wyjścia ≠ 0 albo przekroczony czas (proces zabity) → **usługi zostają zatrzymane**, raport zawiera kod i ostatnie linie wyjścia, tożsamość NIE jest zapisana jako wdrożona (ponowne wdrożenie nie zostanie pominięte), kopia zapasowa dostępna do przywrócenia. Koniec ze statusem „błąd”.
 10. Start usług w odwrotnej kolejności; usługa nie osiąga stanu Running w czasie → status „ostrzeżenie” z nazwą usługi.
 11. `verifyEndpoints`; nieudany → status „ostrzeżenie” z adresem i ostatnią odpowiedzią. Bez automatycznego cofania.
-12. Zapis tożsamości jako wdrożonej; retencja: kopie zapasowe ponad `keepBackups` usunięte (najstarsze pierwsze).
+12. Zapis tożsamości jako udanie wdrożonej; retencja: kopie `pełne` ponad `keepBackups` usunięte (najstarsze pierwsze); `oczekująca` nigdy.
 
 ### 5.4 Przywrócenie poprzedniej wersji
-Na żądanie (UI albo MCP): blokada → zatrzymanie usług → przywrócenie plików nadpisanych, usunięcie dodanych, przywrócenie usuniętych z najnowszej kopii zapasowej → stan: tożsamość i manifest z kopii → start usług i sprawdzenie jak w 5.3 → zużyta kopia usunięta. Brak kopii = błąd „brak kopii zapasowej”, nic nie zmienione.
+Na żądanie (UI albo MCP): blokada → zatrzymanie usług → przywrócenie plików nadpisanych, usunięcie dodanych, przywrócenie usuniętych z najnowszej kopii zapasowej, także `oczekującej` (brak pliku w kopii przerwanego przebiegu = plik nieruszony) → stan: tożsamość instalacji i manifest z kopii; udanie wdrożona = ta sama tylko, gdy jej przebieg się udał, inaczej brak → start usług i sprawdzenie jak w 5.3 → zużyta kopia usunięta. Brak kopii = błąd „brak kopii zapasowej”, nic nie zmienione.
 
 ### 5.5 Aktualizuj
-Pobranie źródła `from` (5.2), potem wdrożenie (5.3). „Aktualne” + „już wdrożone” → wynik „brak zmian”, usługi nietknięte. `force` przekazywany do obu kroków.
+Pobranie źródła `from` (5.2), potem wdrożenie (5.3). „Aktualne” + „już wdrożone” → wynik „brak zmian”, usługi nietknięte. `force` przekazywany do obu kroków. Blokady źródła i wdrożenia zajęte raz, na całość akcji.
 
 ### 5.6 Blokady
 Operacje na tym samym źródle albo tym samym wdrożeniu wykluczają się między wszystkimi procesami ServicesCheckera użytkownika (GUI i `--mcp`). Druga operacja kończy się od razu błędem „operacja w toku: <nazwa>”, nie czeka. Blokada zwalniana także przy wyjątku i zamknięciu procesu.
@@ -189,8 +189,8 @@ Każda operacja zwraca raport: status (`Success`, `NoChange`, `Warning`, `Failed
 
 | Narzędzie | Argumenty | Wynik |
 |---|---|---|
-| `get_status` | — | usługi i endpointy z połączonej listy ze stanem; źródła (pobrana wersja); wdrożenia (wdrożona i pobrana wersja, czy dostępna nowsza); stan profilu |
-| `start_service` / `stop_service` | `name` | stan usługi po operacji; tylko usługi Windows z połączonej listy |
+| `get_status` | — | usługi i endpointy z połączonej listy ze stanem; źródła (pobrana wersja); wdrożenia (wdrożona i pobrana wersja, czy dostępna nowsza = pobrana ≠ udanie wdrożona, ze stanu, bez dostępu do udziału); stan profilu |
+| `start_service` / `stop_service` | `name` | stan usługi po operacji; tylko usługi Windows z połączonej listy; usługa z `stopServices` wdrożenia w trakcie operacji → „operacja w toku: <wdrożenie>” |
 | `fetch_packages` | `names?` (brak = wszystkie), `force?` | raport na źródło |
 | `deploy` | `name`, `force?` | raport (5.3) |
 | `update` | `name`, `force?` | raport (5.5) |
@@ -198,6 +198,7 @@ Każda operacja zwraca raport: status (`Success`, `NoChange`, `Warning`, `Failed
 
 - Nazwa spoza konfiguracji → błąd narzędzia z listą dostępnych nazw, nic nie wykonane. Narzędzia zmieniające stan oznaczone jako destrukcyjne (adnotacje MCP). Postęp długich operacji przez powiadomienia o postępie, gdy klient poda token.
 - Uprawnienia: proces dziedziczy uprawnienia klienta (Claude Code); brak uprawnień = czytelny błąd narzędzia.
+- Każde wywołanie narzędzia (nazwa, argumenty, status) trafia do dziennika operacji. Procesy potomne (komenda po wdrożeniu) nie dziedziczą wejścia ani wyjścia protokołu. Klient zamyka wejście w trakcie operacji → nowe wywołania odrzucane, trwająca operacja kończy się przed wyjściem procesu.
 
 ### 5.9 UI
 - **Zakładka „Packages”:** sekcja źródeł (nazwa, pochodzenie, źródło, pobrana wersja, stan; „Pobierz”, „Pobierz wszystko”, anulowanie) i sekcja wdrożeń (nazwa, pochodzenie, katalog instalacji, wdrożona wersja, pobrana wersja, wskaźnik nowszej; „Aktualizuj”, „Wdróż”, „Przywróć”, opcja „wymuś”). Akcje zatrzymujące usługi wymagają potwierdzenia z listą usług. Panel raportu ostatniej operacji (kroki, różnice, wyjście komendy, błędy). Trwająca operacja blokuje przyciski swojego elementu. Stan pusty z instrukcją, gdy brak wpisów; komunikat, gdy `packagesRoot` nieustawiony; błędy konfiguracji (odrzucone wpisy) widoczne.
@@ -241,8 +242,13 @@ Każde kryterium i każde „co gdy” ma test E2E w kroku scenariuszy (prawdziw
   - co gdy usługa nie startuje albo endpoint nie odpowiada → `Warning` z nazwą, bez cofania;
   - co gdy z paczki zniknął plik wgrany poprzednio → przeniesiony do kopii zapasowej; plik lokalny spoza manifestu nietknięty;
   - co gdy kopii zapasowych jest więcej niż `keepBackups` → najstarsze usunięte;
-  - co gdy plik stanu jest uszkodzony → wdrożenie bez pomijania wersji i bez sprzątania, ostrzeżenie.
-- **AC4 Przywrócenie.** Instalacja wraca do stanu sprzed ostatniego wdrożenia (pliki nadpisane, dodane i usunięte), usługi uruchomione, stan wskazuje poprzednią wersję.
+  - co gdy plik stanu jest uszkodzony → wdrożenie bez pomijania wersji i bez sprzątania, ostrzeżenie;
+  - co gdy plik z poprzedniego manifestu dopisano potem do wykluczeń albo porównywanych → nietknięty;
+  - co gdy po wykluczeniach nie zostaje żaden plik → błąd przed zatrzymaniem usług;
+  - co gdy nie uda się kopia zapasowa → błąd, instalacja nietknięta, usługi uruchomione; nie uda się automatyczne cofnięcie → błąd z listą plików, usługi zatrzymane, kolejne wdrożenie odmawia do przywrócenia;
+  - co gdy proces zginie w trakcie kopiowania → kolejne wdrożenie odmawia, przywrócenie odtwarza stan sprzed wdrożenia;
+  - co gdy po nieudanej komendzie ponowne wdrożenie tej samej paczki się uda → przywrócenie wraca do wersji sprzed pierwszej próby.
+- **AC4 Przywrócenie.** Instalacja wraca do stanu sprzed ostatniego wdrożenia (pliki nadpisane, dodane i usunięte, także porównywane skopiowane z braku), usługi uruchomione, stan wskazuje poprzednią wersję.
   - co gdy brak kopii zapasowej → błąd, nic nie zmienione.
 - **AC5 Aktualizuj.** Nowa paczka na udziale → pobrana i wdrożona jedną akcją.
   - co gdy nic nowego → `NoChange`, usługi nietknięte.
@@ -251,7 +257,9 @@ Każde kryterium i każde „co gdy” ma test E2E w kroku scenariuszy (prawdziw
 - **AC7 MCP.** Klient MCP uruchamia `ServicesChecker.exe --mcp`, dostaje listę siedmiu narzędzi i wykonuje je na konfiguracji z 4.5 przy zamkniętym GUI; stdout zawiera wyłącznie komunikaty protokołu.
   - co gdy nazwa spoza konfiguracji → błąd z listą dostępnych, nic nie wykonane;
   - co gdy brak jakiejkolwiek konfiguracji → puste listy i czytelny komunikat;
-  - co gdy brak uprawnień do usługi → błąd narzędzia z powodem.
+  - co gdy brak uprawnień do usługi → błąd narzędzia z powodem;
+  - co gdy komenda po wdrożeniu pisze na wyjście albo czyta wejście → stdout protokołu czysty, następne żądanie obsłużone;
+  - co gdy klient kończy sesję w trakcie operacji → operacja dokończona, stan spójny.
 - **AC8 UI.** Zakładka „Packages” i rozszerzona „Configuration” pokazują stany z 5.9 (dane, pusty, błąd konfiguracji, trwająca operacja, raport), w motywie jasnym i ciemnym; akcje zatrzymujące usługi pytają o potwierdzenie.
 - **AC9 Docker.** `disabled` i `auto` bez Dockera → brak elementów Dockera i brak wywołań `docker`; `enabled` (albo `auto` z Dockerem) przy niedziałającym demonie → komunikat zamiast pustej listy.
 - **AC10 Autoaktualizacja.** Po aktualizacji ServicesCheckera pliki z 4.1 i katalog `logs` są nietknięte.
@@ -266,4 +274,4 @@ Każde kryterium i każde „co gdy” ma test E2E w kroku scenariuszy (prawdziw
 - Archiwa: ochrona przed wpisami wychodzącymi poza katalog docelowy.
 
 ## 8. Zostawione budującemu
-Nazwy klas i interfejsów, podział na projekty (dozwolony nowy projekt biblioteki dla MCP i operacji), format dziennika, wygląd sekcji w zakładkach w ramach istniejącego stylu, implementacja blokad między procesami (np. nazwany mutex w przestrzeni sesji), mechanizm diffu liniowego, sposób wykrycia polecenia `docker`.
+Nazwy klas i interfejsów, podział na projekty (dozwolony nowy projekt biblioteki dla MCP i operacji), format dziennika, wygląd sekcji w zakładkach w ramach istniejącego stylu, implementacja blokad między procesami (np. plik blokady otwarty na wyłączność; nie nazwany mutex, który ma powinowactwo do wątku, a operacje są asynchroniczne), mechanizm diffu liniowego, sposób wykrycia polecenia `docker`.
