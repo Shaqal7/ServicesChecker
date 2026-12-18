@@ -290,6 +290,10 @@ public class PackageFetchServiceTests : IDisposable
     [InlineData("../evil.txt")]
     [InlineData(@"sub\..\..\..\evil.txt")]
     [InlineData(@"..\..\..\..\evil.txt")]
+    [InlineData("/evil.txt")]
+    [InlineData("C:/evil.txt")]
+    [InlineData("//server/share/evil.txt")]
+    [InlineData("good.txt:stream")]
     public async Task Fetch_ZipWithEntryOutsideTarget_IsRejectedWithoutWritingAnything(string entry)
     {
         var share = Share("appB");
@@ -351,6 +355,48 @@ public class PackageFetchServiceTests : IDisposable
         var retry = await CreateService().FetchAsync("App B");
         retry.Report.Status.Should().Be(OperationStatus.Success, Describe(retry));
         ReadTarget("AppB").Should().BeEquivalentTo(new Dictionary<string, string> { ["app.txt"] = "new" });
+    }
+
+    [Fact]
+    public async Task Fetch_NewContentCannotBeMovedIntoTarget_MovesPreviousTargetBack()
+    {
+        var share = Share("config");
+        WriteFile(Path.Combine(share, "a.txt"), "a", Jan);
+        WriteFile(Path.Combine(share, "b.txt"), "b", Jan);
+        AddSource("Config", share, PackagePick.WholeFolder, PackageAction.Copy, "Config");
+        SeedPrevious("Config");
+        // A file held open in the prepared content (as an antivirus scanner would) lets the old target be parked
+        // but makes moving the new content into its place fail: the old target has to be moved back.
+        FileStream? held = null;
+        var progress = new SyncProgress(p =>
+        {
+            if (p.Code != PackageFetchCodes.ProgressFile || held is not null)
+                return;
+            var copied = Directory.GetFiles(Path.Combine(_root, "_staging"), "*.txt", SearchOption.AllDirectories).FirstOrDefault();
+            if (copied is not null)
+                held = new FileStream(copied, FileMode.Open, FileAccess.Read, FileShare.Read);
+        });
+
+        PackageFetchResult result;
+        try
+        {
+            result = await CreateService().FetchAsync("Config", progress: progress);
+        }
+        finally
+        {
+            held?.Dispose();
+        }
+
+        held.Should().NotBeNull("the test must hold a prepared file during the replace");
+        result.Report.Status.Should().Be(OperationStatus.Failed);
+        result.Report.Errors.Should().ContainSingle().Which.Code.Should().Be(PackageFetchCodes.ReplaceFailed, Describe(result));
+        AssertPreviousUntouched("Config");
+        (await _state.ReadAsync()).State.Sources.Should().BeEmpty();
+
+        var retry = await CreateService().FetchAsync("Config");
+        retry.Report.Status.Should().Be(OperationStatus.Success, Describe(retry));
+        ReadTarget("Config").Should().BeEquivalentTo(new Dictionary<string, string> { ["a.txt"] = "a", ["b.txt"] = "b" });
+        AssertNoStaging();
     }
 
     // ---- identity: up to date, force, changed folder ---------------------------------------------
@@ -436,7 +482,16 @@ public class PackageFetchServiceTests : IDisposable
     [InlineData("_staging")]
     [InlineData(@"_backups\AppA")]
     [InlineData("")]
-    public async Task Fetch_TargetNotStrictlyUnderWorkingFolder_FailsWithoutChanges(string target)
+    [InlineData(@"\outside")]
+    [InlineData("C:outside")]
+    public async Task Fetch_TargetNotStrictlyUnderWorkingFolder_FailsWithoutChanges(string target) =>
+        await AssertTargetRejectedAsync(target);
+
+    [Fact]
+    public async Task Fetch_AbsoluteTarget_FailsWithoutChanges() =>
+        await AssertTargetRejectedAsync(Path.Combine(_app.Path, "outside"));
+
+    private async Task AssertTargetRejectedAsync(string target)
     {
         var share = Share("appA");
         Folder(share, "build-1", Jan, ("app.txt", "one"));
