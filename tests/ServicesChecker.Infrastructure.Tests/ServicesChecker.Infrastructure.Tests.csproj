@@ -20,6 +20,8 @@
     <ProjectReference Include="..\..\src\ServicesChecker.Infrastructure\ServicesChecker.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\ServicesChecker.Application\ServicesChecker.Application.csproj" />
     <ProjectReference Include="..\..\src\ServicesChecker.Domain\ServicesChecker.Domain.csproj" />
+    <!-- Second process for cross-process tests; its executable is copied next to the test assembly. -->
+    <ProjectReference Include="..\ServicesChecker.TestHelper\ServicesChecker.TestHelper.csproj" />
   </ItemGroup>
 
   <ItemGroup>

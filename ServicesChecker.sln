@@ -23,6 +23,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ServicesChecker.Infrastruct
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ServicesChecker.UI.Tests", "tests\ServicesChecker.UI.Tests\ServicesChecker.UI.Tests.csproj", "{87C80AE6-F0D4-4E95-A399-0022497A948B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ServicesChecker.TestHelper", "tests\ServicesChecker.TestHelper\ServicesChecker.TestHelper.csproj", "{53B33FDF-3800-4486-A356-08E8965B13FB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -129,6 +131,18 @@ Global
 		{87C80AE6-F0D4-4E95-A399-0022497A948B}.Release|x64.Build.0 = Release|Any CPU
 		{87C80AE6-F0D4-4E95-A399-0022497A948B}.Release|x86.ActiveCfg = Release|Any CPU
 		{87C80AE6-F0D4-4E95-A399-0022497A948B}.Release|x86.Build.0 = Release|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Debug|x64.Build.0 = Debug|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Debug|x86.Build.0 = Debug|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Release|x64.ActiveCfg = Release|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Release|x64.Build.0 = Release|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Release|x86.ActiveCfg = Release|Any CPU
+		{53B33FDF-3800-4486-A356-08E8965B13FB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -142,5 +156,6 @@ Global
 		{C1AF6CB6-9343-4BA5-85BE-B4F273A25143} = {2B3C4D5E-6F7A-8B9C-0D1E-2F3A4B5C6D7E}
 		{C3C6A042-D7C8-4AAA-A11E-69890AB215AC} = {2B3C4D5E-6F7A-8B9C-0D1E-2F3A4B5C6D7E}
 		{87C80AE6-F0D4-4E95-A399-0022497A948B} = {2B3C4D5E-6F7A-8B9C-0D1E-2F3A4B5C6D7E}
+		{53B33FDF-3800-4486-A356-08E8965B13FB} = {2B3C4D5E-6F7A-8B9C-0D1E-2F3A4B5C6D7E}
 	EndGlobalSection
 EndGlobal

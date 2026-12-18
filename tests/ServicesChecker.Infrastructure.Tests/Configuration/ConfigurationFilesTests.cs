@@ -21,4 +21,13 @@ public class ConfigurationFilesTests
     {
         ConfigurationFiles.LogsDirectoryName.Should().Be("logs");
     }
+
+    [Fact]
+    public void OperationFileNames_AreTheDocumentedOnes()
+    {
+        ConfigurationFiles.LocksDirectoryName.Should().Be("locks");
+        ConfigurationFiles.DeployStateLockFileName.Should().Be("deploy-state.lock");
+        (ConfigurationFiles.OperationLogFilePrefix + "20261218" + ConfigurationFiles.OperationLogFileExtension)
+            .Should().Be("operations-20261218.log");
+    }
 }

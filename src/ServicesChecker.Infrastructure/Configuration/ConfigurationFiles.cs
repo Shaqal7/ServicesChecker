@@ -17,6 +17,18 @@ public static class ConfigurationFiles
     /// <summary>Directory (next to the executable) with operation logs; it is not part of the release package.</summary>
     public const string LogsDirectoryName = "logs";
 
+    /// <summary>File name prefix of the daily operation log in <see cref="LogsDirectoryName"/>: <c>operations-&lt;yyyyMMdd&gt;.log</c>.</summary>
+    public const string OperationLogFilePrefix = "operations-";
+
+    /// <summary>File name extension of the daily operation log.</summary>
+    public const string OperationLogFileExtension = ".log";
+
+    /// <summary>Directory (next to the executable) with lock files of running operations; it is not part of the release package.</summary>
+    public const string LocksDirectoryName = "locks";
+
+    /// <summary>Lock file in <see cref="LocksDirectoryName"/> that guards every read and write of <c>deploy-state.json</c>.</summary>
+    public const string DeployStateLockFileName = "deploy-state.lock";
+
     /// <summary>Environment variable that overrides <c>settings.json</c> <c>profilePath</c>.</summary>
     public const string ProfileEnvironmentVariable = "SERVICESCHECKER_PROFILE";
 

@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Infrastructure.Configuration;
+using ServicesChecker.Infrastructure.Operations;
 using ServicesChecker.Infrastructure.Persistence;
 using ServicesChecker.Infrastructure.Services;
 
@@ -47,6 +49,13 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<IEnvironmentVariables, SystemEnvironmentVariables>();
         services.AddSingleton<IProfileService, ProfileService>();
         services.AddSingleton<IMergedConfigurationService, MergedConfigurationService>();
+
+        // Operations shared by the GUI and the --mcp process: locks, deploy state, operation log
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(new DeployStateStoreOptions());
+        services.AddSingleton<IOperationLock, FileOperationLock>();
+        services.AddSingleton<IDeployStateStore, JsonDeployStateStore>();
+        services.AddSingleton<IOperationLog, FileOperationLog>();
 
         return services;
     }
