@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
+using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
 using ServicesChecker.Infrastructure.Configuration;
@@ -156,6 +157,33 @@ public class JsonDeployStateStoreTests : IDisposable
         File.SetAttributes(_app.File(ConfigurationFiles.DeployState), FileAttributes.Normal);
         (await store.ReadAsync()).State.Sources.Keys.Should().Equal("App A");
         Directory.GetFiles(_app.Path, "*.tmp").Should().BeEmpty("the temporary file is removed");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ExistingFileCannotBeRead_RefusesToWriteAndKeepsTheFile()
+    {
+        var store = CreateStore();
+        await store.UpdateAsync(s => AddSource(s, "App A"));
+        var updateCalled = false;
+
+        // Another program holds the state file without sharing read (it allows delete, so a replace could succeed).
+        DeployStateUpdateResult result;
+        using (new FileStream(_app.File(ConfigurationFiles.DeployState), FileMode.Open, FileAccess.Read, FileShare.Delete))
+        {
+            result = await store.UpdateAsync(s =>
+            {
+                updateCalled = true;
+                return AddSource(s, "App B");
+            });
+        }
+
+        updateCalled.Should().BeFalse("a state that could not be read must not be the base of a new state");
+        result.Saved.Should().BeFalse();
+        result.Error!.Code.Should().Be(OperationCodes.StateNotSaved);
+        result.Warnings.Select(w => w.Code).Should().Equal(OperationCodes.StateUnreadable);
+        var read = await store.ReadAsync();
+        read.Warnings.Should().BeEmpty();
+        read.State.Sources.Keys.Should().Equal("App A");
     }
 
     [Fact]
