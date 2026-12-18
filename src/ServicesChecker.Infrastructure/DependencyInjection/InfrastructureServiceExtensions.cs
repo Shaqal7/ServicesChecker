@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
+using ServicesChecker.Infrastructure.Configuration;
 using ServicesChecker.Infrastructure.Persistence;
 using ServicesChecker.Infrastructure.Services;
 
@@ -38,6 +39,14 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<IServiceRepository, JsonServiceRepository>();
         services.AddSingleton<ILogFileRepository, JsonLogFileRepository>();
         services.AddSingleton<ISettingsRepository, JsonSettingsRepository>();
+        services.AddSingleton<IPackagesConfigRepository, JsonPackagesConfigRepository>();
+
+        // Profile and merged configuration
+        services.AddSingleton(new ProfileLoadOptions());
+        services.AddSingleton<IProfileReader, FileProfileReader>();
+        services.AddSingleton<IEnvironmentVariables, SystemEnvironmentVariables>();
+        services.AddSingleton<IProfileService, ProfileService>();
+        services.AddSingleton<IMergedConfigurationService, MergedConfigurationService>();
 
         return services;
     }

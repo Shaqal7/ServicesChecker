@@ -1,0 +1,28 @@
+namespace ServicesChecker.Infrastructure.Configuration;
+
+/// <summary>
+/// Single source of truth for the names of the files the application keeps next to its executable.
+/// Repositories use these names and the self-update script excludes every protected file by name.
+/// </summary>
+public static class ConfigurationFiles
+{
+    public const string Settings = "settings.json";
+    public const string Services = "services.json";
+    public const string LogFiles = "logfiles.json";
+    public const string Packages = "packages.json";
+    public const string ProfileCache = "profile-cache.json";
+    public const string DeployState = "deploy-state.json";
+    public const string UpdateLog = "_update.log";
+
+    /// <summary>Directory (next to the executable) with operation logs; it is not part of the release package.</summary>
+    public const string LogsDirectoryName = "logs";
+
+    /// <summary>Environment variable that overrides <c>settings.json</c> <c>profilePath</c>.</summary>
+    public const string ProfileEnvironmentVariable = "SERVICESCHECKER_PROFILE";
+
+    /// <summary>Files that a self-update must never overwrite or remove.</summary>
+    public static IReadOnlyList<string> ProtectedFileNames { get; } =
+    [
+        Settings, Services, LogFiles, Packages, ProfileCache, DeployState, UpdateLog
+    ];
+}

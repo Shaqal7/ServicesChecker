@@ -2,6 +2,7 @@ using System.Text.Json;
 using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Infrastructure.Configuration;
 
 namespace ServicesChecker.Infrastructure.Persistence;
 
@@ -15,7 +16,7 @@ public class JsonSettingsRepository : ISettingsRepository
     public JsonSettingsRepository(IFileSystemService fileSystem)
     {
         _fileSystem = fileSystem;
-        _filePath = Path.Combine(_fileSystem.GetAppDirectory(), "settings.json");
+        _filePath = Path.Combine(_fileSystem.GetAppDirectory(), ConfigurationFiles.Settings);
         _jsonOptions = new JsonSerializerOptions
         {
             WriteIndented = true,
