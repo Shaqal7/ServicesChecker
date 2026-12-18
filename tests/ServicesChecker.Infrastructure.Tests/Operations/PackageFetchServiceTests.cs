@@ -27,6 +27,7 @@ public class PackageFetchServiceTests : IDisposable
     private readonly string _root;
     private readonly string _shares;
     private readonly List<PackageSource> _sources = [];
+    private readonly List<string> _junctions = [];
     private readonly FixedTimeProvider _time = new(new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.FromHours(1)));
     private readonly FileOperationLock _lock;
     private readonly JsonDeployStateStore _state;
@@ -43,6 +44,12 @@ public class PackageFetchServiceTests : IDisposable
 
     public void Dispose()
     {
+        // A junction left in the tree makes the recursive delete fail: remove the links first.
+        foreach (var link in _junctions)
+        {
+            if (Directory.Exists(link) && File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint))
+                Directory.Delete(link);
+        }
         foreach (var file in Directory.Exists(_app.Path) ? Directory.GetFiles(_app.Path, "*", SearchOption.AllDirectories) : [])
             File.SetAttributes(file, FileAttributes.Normal);
         _app.Dispose();
@@ -509,6 +516,68 @@ public class PackageFetchServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Fetch_TargetBelowAJunctionInWorkingFolder_FailsWithoutWritingThroughIt()
+    {
+        var outside = Path.Combine(_app.Path, "outside");
+        Directory.CreateDirectory(outside);
+        Junction(Path.Combine(_root, "sub"), outside);
+        var share = Share("config");
+        WriteFile(Path.Combine(share, "a.txt"), "a", Jan);
+        AddSource("App A", share, PackagePick.WholeFolder, PackageAction.Copy, @"sub\AppA");
+
+        var result = await CreateService().FetchAsync("App A");
+
+        result.Report.Status.Should().Be(OperationStatus.Failed);
+        result.Report.Errors.Should().ContainSingle().Which.Should().Be(
+            new OperationMessage(PackageFetchCodes.TargetOutsideRoot, @"sub\AppA"));
+        Directory.GetFileSystemEntries(outside).Should().BeEmpty("nothing may be written outside the working folder");
+        (await _state.ReadAsync()).State.Sources.Should().BeEmpty();
+        AssertNoStaging();
+    }
+
+    [Fact]
+    public async Task Fetch_JunctionCreatedAbovePathOfTargetDuringFetch_FailsBeforeTheReplace()
+    {
+        var outside = Path.Combine(_app.Path, "outside");
+        Directory.CreateDirectory(outside);
+        var share = Share("config");
+        WriteFile(Path.Combine(share, "a.txt"), "a", Jan);
+        AddSource("App A", share, PackagePick.WholeFolder, PackageAction.Copy, @"sub\AppA");
+        var progress = new SyncProgress(p =>
+        {
+            if (p.Code == PackageFetchCodes.ProgressFile && !Directory.Exists(Path.Combine(_root, "sub")))
+                Junction(Path.Combine(_root, "sub"), outside);
+        });
+
+        var result = await CreateService().FetchAsync("App A", progress: progress);
+
+        result.Report.Status.Should().Be(OperationStatus.Failed);
+        result.Report.Errors.Should().ContainSingle().Which.Code.Should().Be(PackageFetchCodes.TargetOutsideRoot, Describe(result));
+        Directory.GetFileSystemEntries(outside).Should().BeEmpty("nothing may be written outside the working folder");
+        (await _state.ReadAsync()).State.Sources.Should().BeEmpty();
+        AssertNoStaging();
+    }
+
+    [Fact]
+    public async Task Fetch_TargetIsAJunction_ReplacesTheLinkWithoutDeletingWhatItPointsTo()
+    {
+        var linked = Path.Combine(_app.Path, "linked");
+        WriteFile(Path.Combine(linked, "keep.txt"), "keep", Jan);
+        Junction(Path.Combine(_root, "AppA"), linked);
+        var share = Share("config");
+        WriteFile(Path.Combine(share, "a.txt"), "a", Jan);
+        AddSource("App A", share, PackagePick.WholeFolder, PackageAction.Copy, "AppA");
+
+        var result = await CreateService().FetchAsync("App A");
+
+        result.Report.Status.Should().Be(OperationStatus.Success, Describe(result));
+        ReadTarget("AppA").Should().BeEquivalentTo(new Dictionary<string, string> { ["a.txt"] = "a" });
+        File.GetAttributes(Target("AppA")).Should().NotHaveFlag(FileAttributes.ReparsePoint);
+        File.ReadAllText(Path.Combine(linked, "keep.txt")).Should().Be("keep");
+        AssertNoStaging();
+    }
+
+    [Fact]
     public async Task Fetch_PackagesRootNotSet_FailsWithoutChanges()
     {
         _packagesRoot = null;
@@ -863,6 +932,25 @@ public class PackageFetchServiceTests : IDisposable
         }
 
         File.SetLastWriteTimeUtc(path, modifiedUtc);
+    }
+
+    /// <summary>Creates a directory junction (needs no elevation, unlike a symbolic link).</summary>
+    private void Junction(string link, string target)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        process.ExitCode.Should().Be(0, output);
+        File.GetAttributes(link).Should().HaveFlag(FileAttributes.ReparsePoint);
+        _junctions.Add(link);
     }
 
     private string Target(string target) => Path.Combine(_root, target);

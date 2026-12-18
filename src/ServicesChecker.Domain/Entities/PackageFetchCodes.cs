@@ -57,7 +57,7 @@ public static class PackageFetchCodes
     /// <summary>The source entry cannot be fetched as configured (e.g. extract without a zip). Arguments: source name, reason.</summary>
     public const string InvalidSource = "invalidSource";
 
-    /// <summary>The target does not lie strictly under the working folder or uses a reserved name. Arguments: target.</summary>
+    /// <summary>The target does not lie strictly under the working folder (also through a junction or a symbolic link) or uses a reserved name. Arguments: target.</summary>
     public const string TargetOutsideRoot = "targetOutsideRoot";
 
     /// <summary>The archive cannot be read. Arguments: archive path, reason.</summary>

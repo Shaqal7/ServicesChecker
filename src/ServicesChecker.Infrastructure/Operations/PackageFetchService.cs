@@ -135,8 +135,9 @@ public sealed partial class PackageFetchService : IPackageFetchService
     }
 
     /// <summary>
-    /// Full path of <paramref name="target"/> when it lies strictly under <paramref name="packagesRoot"/> and its
-    /// first segment is not reserved (<c>_staging</c>, <c>_backups</c>, anything starting with <c>_</c>); otherwise null.
+    /// Full path of <paramref name="target"/> when it lies strictly under <paramref name="packagesRoot"/>, also
+    /// physically (no existing folder between them is a junction or a symbolic link), and its first segment is not
+    /// reserved (<c>_staging</c>, <c>_backups</c>, anything starting with <c>_</c>); otherwise null.
     /// </summary>
     internal static string? ResolveTarget(string packagesRoot, string? target)
     {
@@ -159,8 +160,33 @@ public sealed partial class PackageFetchService : IPackageFetchService
         if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || full.Length == prefix.Length)
             return null;
 
-        var firstSegment = full[prefix.Length..].Split(Path.DirectorySeparatorChar)[0];
-        return firstSegment.StartsWith('_') ? null : full;
+        var segments = full[prefix.Length..].Split(Path.DirectorySeparatorChar);
+        if (segments[0].StartsWith('_'))
+            return null;
+
+        return PassesThroughLink(root, segments) ? null : full;
+    }
+
+    /// <summary>
+    /// True when an existing folder between <paramref name="root"/> and the target (the target itself excluded) is a
+    /// reparse point (junction, symbolic link, mount point): writing the target would land outside the working folder.
+    /// Missing folders are created by the replace as ordinary ones. The target itself may be a link: the replace
+    /// moves the link away and removes it without writing through it.
+    /// </summary>
+    private static bool PassesThroughLink(string root, string[] segments)
+    {
+        var current = root;
+        for (var i = 0; i < segments.Length - 1; i++)
+        {
+            current = Path.Combine(current, segments[i]);
+            var folder = new DirectoryInfo(current);
+            if (!folder.Exists)
+                return false;
+            if ((folder.Attributes & FileAttributes.ReparsePoint) != 0)
+                return true;
+        }
+
+        return false;
     }
 
     private async Task<PackageFetchResult> RunAsync(
