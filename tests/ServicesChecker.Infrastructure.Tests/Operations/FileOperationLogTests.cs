@@ -43,6 +43,13 @@ public class FileOperationLogTests : IDisposable
             .Select(l => JsonDocument.Parse(l).RootElement.Clone())
             .ToList();
 
+    /// <summary>Every entry of <paramref name="day"/>: the daily file and its overflow files.</summary>
+    private List<string?> TargetsOfDay(DateTimeOffset day) =>
+        Directory.GetFiles(LogsDirectory, $"operations-{day:yyyyMMdd}*.log")
+            .SelectMany(ReadEntries)
+            .Select(e => e.GetProperty("report").GetProperty("target").GetString())
+            .ToList();
+
     [Fact]
     public async Task AppendAsync_WritesTheReportToTodaysFileWithATimestamp()
     {
@@ -91,9 +98,21 @@ public class FileOperationLogTests : IDisposable
     public async Task AppendAsync_FirstWriteOfTheDay_DeletesLogsOlderThan14Days()
     {
         Directory.CreateDirectory(LogsDirectory);
-        var kept = new[] { LogFile(Today.AddDays(-1)), LogFile(Today.AddDays(-14)) };
-        var deleted = new[] { LogFile(Today.AddDays(-15)), LogFile(Today.AddDays(-400)) };
-        var unrelated = new[] { Path.Combine(LogsDirectory, "operations-notadate.log"), Path.Combine(LogsDirectory, "other.log") };
+        var kept = new[]
+        {
+            LogFile(Today.AddDays(-1)), LogFile(Today.AddDays(-14)),
+            Path.Combine(LogsDirectory, $"operations-{Today.AddDays(-14):yyyyMMdd}-0123456789abcdef0123456789abcdef.log")
+        };
+        var deleted = new[]
+        {
+            LogFile(Today.AddDays(-15)), LogFile(Today.AddDays(-400)),
+            Path.Combine(LogsDirectory, $"operations-{Today.AddDays(-15):yyyyMMdd}-0123456789abcdef0123456789abcdef.log")
+        };
+        var unrelated = new[]
+        {
+            Path.Combine(LogsDirectory, "operations-notadate.log"), Path.Combine(LogsDirectory, "other.log"),
+            Path.Combine(LogsDirectory, $"operations-{Today.AddDays(-15):yyyyMMdd}x.log")
+        };
         foreach (var file in kept.Concat(deleted).Concat(unrelated))
             File.WriteAllText(file, "{}\n");
 
@@ -157,6 +176,37 @@ public class FileOperationLogTests : IDisposable
     }
 
     [Fact]
+    public async Task AppendAsync_WhileAReaderBlocksWriting_KeepsTheEntryInAnOverflowFileOfTheSameDay()
+    {
+        var log = new FileOperationLog(_app.FileSystem, _clock);
+        await log.AppendAsync(SampleReport("App A"));
+
+        // FileShare.Read is what File.ReadAllText, File.ReadAllLines and new StreamReader(path) use: it denies writers.
+        using (new FileStream(LogFile(Today), FileMode.Open, FileAccess.Read, FileShare.Read))
+            await log.AppendAsync(SampleReport("App B"));
+
+        TargetsOfDay(Today).Should().BeEquivalentTo(["App A", "App B"]);
+        Directory.GetFiles(LogsDirectory).Select(Path.GetFileName)
+            .Should().ContainSingle(f => f != "operations-20261218.log")
+            .Which.Should().MatchRegex(@"^operations-20261218-[0-9a-f]{32}\.log$");
+    }
+
+    [Fact]
+    public async Task AppendAsync_WhileAReaderBlocksWriting_NextAppendAfterTheReaderGoesToTheDailyFile()
+    {
+        var log = new FileOperationLog(_app.FileSystem, _clock);
+        await log.AppendAsync(SampleReport("App A"));
+        using (new FileStream(LogFile(Today), FileMode.Open, FileAccess.Read, FileShare.Read))
+            await log.AppendAsync(SampleReport("App B"));
+
+        await log.AppendAsync(SampleReport("App C"));
+
+        ReadEntries(LogFile(Today)).Select(e => e.GetProperty("report").GetProperty("target").GetString())
+            .Should().Equal("App A", "App C");
+        TargetsOfDay(Today).Should().BeEquivalentTo(["App A", "App B", "App C"]);
+    }
+
+    [Fact]
     public async Task AppendAsync_ParallelInOneProcess_KeepsEveryEntry()
     {
         var log = new FileOperationLog(_app.FileSystem, _clock);
@@ -170,8 +220,10 @@ public class FileOperationLogTests : IDisposable
     public async Task AppendAsync_TwoProcessesAppendingAtOnce_KeepEveryEntry()
     {
         const int perProcess = 300;
-        using var first = HelperProcess.Start("log-append", _app.Path, "first", perProcess.ToString());
-        using var second = HelperProcess.Start("log-append", _app.Path, "second", perProcess.ToString());
+        // Each helper's log clock starts 2 minutes before midnight and moves 1 s per append, so both cross it.
+        const string start = "2026-12-18T23:58:00Z";
+        using var first = HelperProcess.Start("log-append", _app.Path, "first", perProcess.ToString(), start);
+        using var second = HelperProcess.Start("log-append", _app.Path, "second", perProcess.ToString(), start);
         (await first.ReadLineAsync()).Should().Be("READY");
         (await second.ReadLineAsync()).Should().Be("READY");
 
@@ -180,9 +232,9 @@ public class FileOperationLogTests : IDisposable
         (await first.ReadLineAsync()).Should().Be("DONE");
         (await second.ReadLineAsync()).Should().Be("DONE");
 
-        // The helpers log with the real clock.
-        var file = Path.Combine(LogsDirectory, $"operations-{DateTimeOffset.Now:yyyyMMdd}.log");
-        var targets = ReadEntries(file).Select(e => e.GetProperty("report").GetProperty("target").GetString()).ToList();
+        File.Exists(Path.Combine(LogsDirectory, "operations-20261218.log")).Should().BeTrue();
+        File.Exists(Path.Combine(LogsDirectory, "operations-20261219.log")).Should().BeTrue();
+        var targets = TargetsOfDay(DateTimeOffset.Parse(start)).Concat(TargetsOfDay(DateTimeOffset.Parse(start).AddDays(1))).ToList();
         targets.Should().HaveCount(2 * perProcess).And.OnlyHaveUniqueItems();
         targets.Should().Contain(["first-0", "first-299", "second-0", "second-299"]);
     }

@@ -17,7 +17,10 @@ public static class ConfigurationFiles
     /// <summary>Directory (next to the executable) with operation logs; it is not part of the release package.</summary>
     public const string LogsDirectoryName = "logs";
 
-    /// <summary>File name prefix of the daily operation log in <see cref="LogsDirectoryName"/>: <c>operations-&lt;yyyyMMdd&gt;.log</c>.</summary>
+    /// <summary>
+    /// File name prefix of the daily operation log in <see cref="LogsDirectoryName"/>: <c>operations-&lt;yyyyMMdd&gt;.log</c>,
+    /// plus overflow files <c>operations-&lt;yyyyMMdd&gt;-&lt;suffix&gt;.log</c> of the same day.
+    /// </summary>
     public const string OperationLogFilePrefix = "operations-";
 
     /// <summary>File name extension of the daily operation log.</summary>

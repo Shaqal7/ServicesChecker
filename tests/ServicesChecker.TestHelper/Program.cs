@@ -1,3 +1,4 @@
+using System.Globalization;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
@@ -13,8 +14,10 @@ using ServicesChecker.TestHelper;
 //                                              together), add sources <prefix>-0..count-1 one update at a time,
 //                                              print DONE <failures>
 //   state-read <appDir> <milliseconds>         print READY, read the state in a loop, print DONE <reads>
-//   log-append <appDir> <prefix> <count>       print READY, wait for a line on stdin, append reports with
-//                                              targets <prefix>-0..count-1, print DONE
+//   log-append <appDir> <prefix> <count> [<start>]
+//                                              print READY, wait for a line on stdin, append reports with
+//                                              targets <prefix>-0..count-1, print DONE; with <start> (a UTC
+//                                              date and time) the log clock starts there and moves 1 s per reading
 
 if (args.Length < 2)
 {
@@ -88,7 +91,10 @@ switch (args[0])
 
     case "log-append":
     {
-        var log = new FileOperationLog(fileSystem, TimeProvider.System);
+        var clock = args.Length > 4
+            ? new SteppingTimeProvider(DateTimeOffset.Parse(args[4], CultureInfo.InvariantCulture), TimeSpan.FromSeconds(1))
+            : TimeProvider.System;
+        var log = new FileOperationLog(fileSystem, clock);
         var prefix = args[2];
         var count = int.Parse(args[3]);
         Console.WriteLine("READY");
