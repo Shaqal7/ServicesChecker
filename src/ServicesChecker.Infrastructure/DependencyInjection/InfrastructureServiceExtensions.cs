@@ -57,6 +57,9 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<IDeployStateStore, JsonDeployStateStore>();
         services.AddSingleton<IOperationLog, FileOperationLog>();
 
+        // Package fetch into the working folder
+        services.AddSingleton<IPackageFetchService, PackageFetchService>();
+
         return services;
     }
 }
