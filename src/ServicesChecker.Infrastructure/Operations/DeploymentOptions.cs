@@ -1,0 +1,17 @@
+namespace ServicesChecker.Infrastructure.Operations;
+
+/// <summary>Fixed timings and limits of <see cref="DeploymentService"/> (spec 5.3); tests shorten them.</summary>
+public sealed class DeploymentOptions
+{
+    /// <summary>Extra wait for a service to stop after the processes of <c>killOnStopTimeout</c> were killed.</summary>
+    public TimeSpan KillGracePeriod { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Pause between two checks of an endpoint that did not answer with 2xx.</summary>
+    public TimeSpan VerifyRetryInterval { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Lines of the post-deploy command output kept in the report (the last ones).</summary>
+    public int MaxOutputLines { get; init; } = 200;
+
+    /// <summary>Lines of a compared file difference kept in the report.</summary>
+    public int MaxDiffLines { get; init; } = 100;
+}

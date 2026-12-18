@@ -60,6 +60,11 @@ public static class InfrastructureServiceExtensions
         // Package fetch into the working folder
         services.AddSingleton<IPackageFetchService, PackageFetchService>();
 
+        // Deployment, rollback and update: processes for kill and post-deploy commands
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton(new DeploymentOptions());
+        services.AddSingleton<IDeploymentService, DeploymentService>();
+
         return services;
     }
 }

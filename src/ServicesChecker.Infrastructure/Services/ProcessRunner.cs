@@ -1,0 +1,183 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
+using ServicesChecker.Application.Interfaces.Services;
+
+namespace ServicesChecker.Infrastructure.Services;
+
+/// <summary>
+/// Real processes for deployments. Every started process gets redirected standard input (closed right after
+/// the start), output and error, so it never touches the standard handles of this process (the protocol pipes
+/// of the <c>--mcp</c> server). Output is decoded as UTF-8 with replacement characters for invalid bytes, so an
+/// unexpected code page never breaks the read. Nothing is written to standard output.
+/// </summary>
+public sealed class ProcessRunner : IProcessRunner
+{
+    private static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(10);
+
+    // After the process exits, its output pipes may stay open in a grandchild that inherited them; do not wait for it.
+    private static readonly TimeSpan OutputDrainWait = TimeSpan.FromSeconds(2);
+
+    private static readonly Encoding TolerantUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
+
+    public async Task<int> KillByNameAsync(string processName, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(processName);
+        var name = processName.Trim();
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+        if (name.Length == 0)
+            return 0;
+
+        var killed = 0;
+        var processes = Process.GetProcessesByName(name);
+        try
+        {
+            foreach (var process in processes)
+            {
+                if (process.Id == Environment.ProcessId)
+                    continue;
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync(cancellationToken).WaitAsync(ExitWait, cancellationToken);
+                    killed++;
+                }
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException or TimeoutException)
+                {
+                    // Gone already, no rights, or still exiting: the caller checks the service again anyway.
+                    Trace.WriteLine($"ServicesChecker: cannot kill process {name} ({process.Id}): {ex.Message}");
+                }
+            }
+        }
+        finally
+        {
+            foreach (var process in processes)
+                process.Dispose();
+        }
+
+        return killed;
+    }
+
+    public async Task<CommandRunResult> RunAsync(CommandRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var output = new LastLines(Math.Max(1, request.MaxOutputLines));
+        var outputDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errorDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo(request.FileName)
+            {
+                Arguments = request.Arguments ?? string.Empty,
+                WorkingDirectory = request.WorkingDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = TolerantUtf8,
+                StandardErrorEncoding = TolerantUtf8
+            },
+            EnableRaisingEvents = true
+        };
+        process.OutputDataReceived += (_, e) => Collect(e.Data, output, outputDone);
+        process.ErrorDataReceived += (_, e) => Collect(e.Data, output, errorDone);
+        process.Exited += (_, _) => exited.TrySetResult();
+
+        try
+        {
+            if (!process.Start())
+                return new CommandRunResult(null, false, false, [], false, "the process did not start");
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or PlatformNotSupportedException)
+        {
+            return new CommandRunResult(null, false, false, [], false, ex.Message);
+        }
+
+        // A command that reads its input gets end-of-input at once instead of waiting forever.
+        try
+        {
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // The process already exited.
+        }
+
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        var timedOut = false;
+        var cancelled = false;
+        var timeout = Task.Delay(request.Timeout, CancellationToken.None);
+        var cancellation = Task.Delay(Timeout.Infinite, cancellationToken);
+        var first = await Task.WhenAny(exited.Task, timeout, cancellation);
+        if (first != exited.Task && !process.HasExited)
+        {
+            timedOut = first == timeout;
+            cancelled = !timedOut;
+            Kill(process);
+            await Task.WhenAny(exited.Task, Task.Delay(ExitWait, CancellationToken.None));
+        }
+
+        await Task.WhenAny(Task.WhenAll(outputDone.Task, errorDone.Task), Task.Delay(OutputDrainWait, CancellationToken.None));
+
+        int? exitCode = null;
+        if (!timedOut && !cancelled && process.HasExited)
+            exitCode = process.ExitCode;
+
+        var (lines, truncated) = output.Snapshot();
+        return new CommandRunResult(exitCode, timedOut, cancelled, lines, truncated, null);
+    }
+
+    private static void Collect(string? line, LastLines output, TaskCompletionSource done)
+    {
+        if (line is null)
+            done.TrySetResult();
+        else
+            output.Add(line);
+    }
+
+    private static void Kill(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            Trace.WriteLine($"ServicesChecker: cannot kill process {process.Id}: {ex.Message}");
+        }
+    }
+
+    /// <summary>The last lines of the output and error streams, in arrival order.</summary>
+    private sealed class LastLines(int capacity)
+    {
+        private readonly Queue<string> _lines = new();
+        private readonly Lock _gate = new();
+        private bool _truncated;
+
+        public void Add(string line)
+        {
+            lock (_gate)
+            {
+                if (_lines.Count == capacity)
+                {
+                    _lines.Dequeue();
+                    _truncated = true;
+                }
+
+                _lines.Enqueue(line);
+            }
+        }
+
+        public (IReadOnlyList<string> Lines, bool Truncated) Snapshot()
+        {
+            lock (_gate)
+                return (_lines.ToList(), _truncated);
+        }
+    }
+}

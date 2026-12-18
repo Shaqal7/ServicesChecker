@@ -18,6 +18,14 @@ using ServicesChecker.TestHelper;
 //                                              print READY, wait for a line on stdin, append reports with
 //                                              targets <prefix>-0..count-1, print DONE; with <start> (a UTC
 //                                              date and time) the log clock starts there and moves 1 s per reading
+//   wait <appDir>                              print READY and sleep until killed (a process to kill by name)
+//   exit <appDir> <code> [<line>...]           print every line, then exit with <code>
+//   read-stdin <appDir>                        read standard input to its end, print READ <characters>, exit 0
+//   spawn-child <appDir>                       start "wait" as a child process, print CHILD <pid>, sleep until killed
+//   deploy-freeze <appDir> <config.json> <deployment> <files>
+//                                              deploy (force) with the configuration in <config.json>; after
+//                                              <files> copied files print FROZEN and hang, so the test can kill
+//                                              the process in the middle of the copy
 
 if (args.Length < 2)
 {
@@ -113,6 +121,40 @@ switch (args[0])
         Console.WriteLine("DONE");
         return 0;
     }
+
+    case "wait":
+        Console.WriteLine("READY");
+        Thread.Sleep(Timeout.Infinite);
+        return 0;
+
+    case "exit":
+        foreach (var line in args.Skip(3))
+            Console.WriteLine(line);
+        return int.Parse(args[2], CultureInfo.InvariantCulture);
+
+    case "read-stdin":
+    {
+        var input = Console.In.ReadToEnd();
+        Console.WriteLine($"READ {input.Length}");
+        return 0;
+    }
+
+    case "spawn-child":
+    {
+        var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+        {
+            ArgumentList = { "wait", args[1] },
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        Console.WriteLine($"CHILD {child.Id}");
+        Console.Out.Flush();
+        Thread.Sleep(Timeout.Infinite);
+        return 0;
+    }
+
+    case "deploy-freeze":
+        return await FrozenDeployment.RunAsync(fileSystem, args[2], args[3], int.Parse(args[4], CultureInfo.InvariantCulture));
 
     default:
         Console.Error.WriteLine($"unknown command: {args[0]}");
