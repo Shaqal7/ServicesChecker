@@ -155,6 +155,28 @@ public class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task DownloadAndApplyUpdateCommand_WhenBlockedByOtherProcesses_ShowsMessageWithPids()
+    {
+        // Arrange
+        var update = new UpdateInfo { TagName = "v2026.02.06-abc1234", IsNewerThanCurrent = true };
+        _mockUpdateService.Setup(x => x.CheckForUpdateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(update);
+        _mockUpdateService.Setup(x => x.DownloadUpdateAsync(update, It.IsAny<IProgress<double>?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("staging");
+        _mockUpdateService.Setup(x => x.ApplyUpdateAndRestart("staging"))
+            .Returns(UpdateApplyResult.BlockedBy([4321, 1234]));
+        var viewModel = CreateViewModel();
+        await Task.Delay(300); // Allow startup check to complete
+
+        // Act
+        await viewModel.DownloadAndApplyUpdateCommand.ExecuteAsync(null);
+
+        // Assert
+        viewModel.UpdateStatusMessage.Should().Contain("1234").And.Contain("4321");
+        viewModel.IsDownloadingUpdate.Should().BeFalse();
+        viewModel.IsUpdateAvailable.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task CheckForUpdateCommand_WhenNoUpdate_IsUpdateAvailableRemainsFalse()
     {
         // Arrange

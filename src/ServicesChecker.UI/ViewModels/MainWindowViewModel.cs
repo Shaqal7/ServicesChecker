@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -6,6 +7,7 @@ using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.UI.Resources;
 
 namespace ServicesChecker.UI.ViewModels;
 
@@ -149,7 +151,16 @@ public partial class MainWindowViewModel : ViewModelBase
             var stagingPath = await _updateService.DownloadUpdateAsync(AvailableUpdate, progress);
 
             UpdateStatusMessage = "Applying update and restarting...";
-            _updateService.ApplyUpdateAndRestart(stagingPath);
+            var result = _updateService.ApplyUpdateAndRestart(stagingPath);
+            if (result.IsBlocked)
+            {
+                IsDownloadingUpdate = false;
+                IsUpdateAvailable = true;
+                UpdateStatusMessage = string.Format(
+                    CultureInfo.CurrentCulture,
+                    Strings.UpdateBlockedByProcesses,
+                    string.Join(", ", result.BlockingProcessIds));
+            }
         }
         catch (Exception ex)
         {
