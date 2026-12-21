@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ServicesChecker.UI.ViewModels"
+             xmlns:res="using:ServicesChecker.UI.Resources"
              x:Class="ServicesChecker.UI.Views.StatisticsTabView"
              x:DataType="vm:StatisticsTabViewModel">
 
@@ -39,6 +40,13 @@
                 </Grid>
             </Border>
 
+            <!-- Shown instead of the Docker sections while Docker is turned off or not installed -->
+            <TextBlock Text="{x:Static res:Strings.DockerStatisticsHidden}"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                       IsVisible="{Binding !IsDockerSectionVisible}"/>
+
+            <StackPanel Spacing="16" IsVisible="{Binding IsDockerSectionVisible}">
             <!-- Header -->
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Docker Storage Statistics"
@@ -221,6 +229,7 @@
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                 </StackPanel>
             </Border>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

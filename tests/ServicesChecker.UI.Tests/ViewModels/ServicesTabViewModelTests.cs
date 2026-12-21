@@ -5,6 +5,7 @@ using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.UI.Tests.TestDoubles;
 using ServicesChecker.UI.ViewModels;
 
 namespace ServicesChecker.UI.Tests.ViewModels;
@@ -17,6 +18,8 @@ public class ServicesTabViewModelTests
     private readonly Mock<IDockerContainerManager> _mockContainerManager;
     private readonly Mock<ISettingsRepository> _mockSettingsRepository;
     private readonly Mock<IClipboardService> _mockClipboardService;
+    private readonly Mock<IDockerFeatureService> _mockDockerFeature;
+    private readonly FakeMergedConfiguration _mergedConfiguration;
 
     public ServicesTabViewModelTests()
     {
@@ -26,6 +29,10 @@ public class ServicesTabViewModelTests
         _mockContainerManager = new Mock<IDockerContainerManager>();
         _mockSettingsRepository = new Mock<ISettingsRepository>();
         _mockClipboardService = new Mock<IClipboardService>();
+        _mockDockerFeature = new Mock<IDockerFeatureService>();
+        _mockDockerFeature.Setup(x => x.GetStateAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DockerFeatureState(DockerMode.Enabled, true, DockerAvailability.Running));
+        _mergedConfiguration = new FakeMergedConfiguration(_mockServiceRepository.Object);
 
         // Setup default returns to prevent null reference exceptions
         _mockServiceRepository.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -937,6 +944,8 @@ public class ServicesTabViewModelTests
             _mockRestEndpointChecker.Object,
             _mockContainerManager.Object,
             _mockSettingsRepository.Object,
-            _mockClipboardService.Object);
+            _mockClipboardService.Object,
+            _mergedConfiguration,
+            _mockDockerFeature.Object);
     }
 }

@@ -1,9 +1,13 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
+using ServicesChecker.UI.Resources;
 
 namespace ServicesChecker.UI.ViewModels;
 
@@ -11,6 +15,9 @@ public partial class ConfigurationTabViewModel : ViewModelBase
 {
     private readonly ILogFileRepository _logFileRepository;
     private readonly IFileSystemService _fileSystemService;
+    private readonly IMergedConfigurationService _mergedConfiguration;
+    private readonly ISettingsRepository _settingsRepository;
+    private readonly IEnvironmentVariables _environment;
     private CancellationTokenSource? _refreshCts;
 
     [ObservableProperty]
@@ -19,40 +26,199 @@ public partial class ConfigurationTabViewModel : ViewModelBase
     [ObservableProperty]
     private LogFileItemViewModel? _selectedLogFile;
 
+    [ObservableProperty]
+    private string _profilePathInput = string.Empty;
+
+    [ObservableProperty]
+    private string _packagesRootInput = string.Empty;
+
+    /// <summary>False while the profile path comes from the environment variable (the field is disabled).</summary>
+    [ObservableProperty]
+    private bool _isProfilePathEditable = true;
+
+    /// <summary>Explains why the profile path field is disabled; null while it is editable.</summary>
+    [ObservableProperty]
+    private string? _profilePathNote;
+
+    [ObservableProperty]
+    private string _profileStatusText = string.Empty;
+
+    [ObservableProperty]
+    private ObservableCollection<string> _configurationProblems = [];
+
+    /// <summary>Confirmation after a successful save of the settings; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _settingsInfo;
+
+    [ObservableProperty]
+    private DockerModeOption _selectedDockerModeOption;
+
+    public IReadOnlyList<DockerModeOption> DockerModeOptions { get; } =
+    [
+        new(DockerMode.Auto, Strings.DockerModeAuto),
+        new(DockerMode.Enabled, Strings.DockerModeEnabled),
+        new(DockerMode.Disabled, Strings.DockerModeDisabled)
+    ];
+
+    public DockerMode SelectedDockerMode
+    {
+        get => SelectedDockerModeOption.Mode;
+        set => SelectedDockerModeOption = DockerModeOptions.First(o => o.Mode == value);
+    }
+
+    /// <summary>Raised after the settings or the profile changed, so other tabs reload (Docker mode, profile items).</summary>
+    public event EventHandler? ConfigurationChanged;
+
     public ConfigurationTabViewModel(
         ILogFileRepository logFileRepository,
-        IFileSystemService fileSystemService)
+        IFileSystemService fileSystemService,
+        IMergedConfigurationService mergedConfiguration,
+        ISettingsRepository settingsRepository,
+        IEnvironmentVariables environment)
     {
         _logFileRepository = logFileRepository;
         _fileSystemService = fileSystemService;
+        _mergedConfiguration = mergedConfiguration;
+        _settingsRepository = settingsRepository;
+        _environment = environment;
+        _selectedDockerModeOption = DockerModeOptions[0];
 
-        _ = LoadLogFilesAsync();
+        _ = InitializeAsync();
+    }
+
+    private async Task InitializeAsync()
+    {
+        await LoadSettingsAsync();
+        await LoadLogFilesAsync();
+    }
+
+    partial void OnSelectedDockerModeOptionChanged(DockerModeOption value) => OnPropertyChanged(nameof(SelectedDockerMode));
+
+    private async Task LoadSettingsAsync()
+    {
+        var variable = _environment.Get(ConfigurationFiles.ProfileEnvironmentVariable);
+        var fromVariable = !string.IsNullOrWhiteSpace(variable);
+        IsProfilePathEditable = !fromVariable;
+        ProfilePathNote = fromVariable
+            ? string.Format(CultureInfo.CurrentCulture, Strings.ConfigProfilePathFromVariable, ConfigurationFiles.ProfileEnvironmentVariable)
+            : null;
+
+        try
+        {
+            var settings = await _settingsRepository.GetAsync();
+            ProfilePathInput = fromVariable ? variable!.Trim() : settings.ProfilePath ?? string.Empty;
+            PackagesRootInput = settings.PackagesRoot ?? string.Empty;
+            SelectedDockerMode = settings.DockerMode;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (fromVariable)
+                ProfilePathInput = variable!.Trim();
+            SetError(string.Format(CultureInfo.CurrentCulture, Strings.SettingsLoadFailed, ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Saves the profile path, the working folder and the Docker mode. A relative path is refused and nothing is
+    /// written. Only these three fields change; the rest of <c>settings.json</c> is kept as read.
+    /// </summary>
+    [RelayCommand]
+    private async Task SaveSettingsAsync()
+    {
+        SettingsInfo = null;
+        var profilePath = ProfilePathInput.Trim();
+        var packagesRoot = PackagesRootInput.Trim();
+
+        if (IsProfilePathEditable && profilePath.Length > 0 && !Path.IsPathFullyQualified(profilePath))
+        {
+            SetError(Strings.ProfilePathMustBeAbsolute);
+            return;
+        }
+
+        if (packagesRoot.Length > 0 && !Path.IsPathFullyQualified(packagesRoot))
+        {
+            SetError(Strings.PackagesRootMustBeAbsolute);
+            return;
+        }
+
+        try
+        {
+            ClearError();
+            var settings = await _settingsRepository.GetAsync();
+            if (IsProfilePathEditable)
+                settings.ProfilePath = profilePath.Length == 0 ? null : profilePath;
+            settings.PackagesRoot = packagesRoot.Length == 0 ? null : packagesRoot;
+            settings.DockerMode = SelectedDockerMode;
+            await _settingsRepository.SaveAsync(settings);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            SetError(string.Format(CultureInfo.CurrentCulture, Strings.SettingsSaveFailed, ex.Message));
+            return;
+        }
+
+        await LoadConfigurationAsync(refreshProfile: true);
+        SettingsInfo = Strings.SettingsSaved;
+        ConfigurationChanged?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
-    private async Task LoadLogFilesAsync()
+    private async Task RefreshProfileAsync()
+    {
+        await LoadConfigurationAsync(refreshProfile: true);
+        ConfigurationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ShowProfileState(MergedConfiguration merged)
+    {
+        var profile = merged.Profile;
+        ProfileStatusText = profile.State switch
+        {
+            ProfileState.Loaded => string.Format(CultureInfo.CurrentCulture, Strings.ProfileStateLoaded, profile.Path),
+            ProfileState.Cached => string.Format(CultureInfo.CurrentCulture, Strings.ProfileStateCached,
+                profile.Reason, FormatTime(profile.CachedAtUtc)),
+            ProfileState.Unavailable => string.Format(CultureInfo.CurrentCulture, Strings.ProfileStateUnavailable, profile.Reason),
+            _ => profile.Reason is { Length: > 0 }
+                ? string.Format(CultureInfo.CurrentCulture, Strings.ProfileStateUnavailable, profile.Reason)
+                : Strings.ProfileStateNone
+        };
+
+        ConfigurationProblems = new ObservableCollection<string>(merged.Problems.Select(p =>
+            string.Format(CultureInfo.CurrentCulture, Strings.ConfigProblemFormat, p.File, p.Entry, p.Reason)));
+    }
+
+    private static string FormatTime(DateTime? utc) =>
+        utc is null ? "?" : utc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    [RelayCommand]
+    private Task LoadLogFilesAsync() => LoadConfigurationAsync(refreshProfile: false);
+
+    private async Task LoadConfigurationAsync(bool refreshProfile)
     {
         try
         {
             IsBusy = true;
             ClearError();
 
-            var logFiles = await _logFileRepository.GetAllAsync();
+            var merged = await _mergedConfiguration.GetAsync(refreshProfile);
             var viewModels = new List<LogFileItemViewModel>();
 
-            foreach (var logFile in logFiles)
+            foreach (var item in merged.LogFiles)
             {
-                logFile.Exists = _fileSystemService.FileExists(logFile.FilePath);
-                if (logFile.Exists)
+                // The entity may be shared with the cached profile: fill the status on the view model only.
+                var viewModel = LogFileItemViewModel.FromEntity(item.Item, item.Origin);
+                viewModel.Exists = _fileSystemService.FileExists(viewModel.FilePath);
+                if (viewModel.Exists)
                 {
-                    logFile.FileSizeBytes = _fileSystemService.GetFileSize(logFile.FilePath);
-                    logFile.LastModified = _fileSystemService.GetLastModified(logFile.FilePath);
+                    viewModel.FileSizeBytes = _fileSystemService.GetFileSize(viewModel.FilePath);
+                    viewModel.LastModified = _fileSystemService.GetLastModified(viewModel.FilePath);
                 }
 
-                viewModels.Add(LogFileItemViewModel.FromEntity(logFile));
+                viewModels.Add(viewModel);
             }
 
             LogFiles = new ObservableCollection<LogFileItemViewModel>(viewModels);
+            ShowProfileState(merged);
         }
         catch (Exception ex)
         {
@@ -86,7 +252,7 @@ public partial class ConfigurationTabViewModel : ViewModelBase
             }
 
             await _logFileRepository.AddAsync(logFile);
-            LogFiles.Add(LogFileItemViewModel.FromEntity(logFile));
+            AddToList(logFile);
         }
         catch (Exception ex)
         {
@@ -145,7 +311,7 @@ public partial class ConfigurationTabViewModel : ViewModelBase
                 // Add to UI collection
                 foreach (var logFile in newLogFiles)
                 {
-                    LogFiles.Add(LogFileItemViewModel.FromEntity(logFile));
+                    AddToList(logFile);
                 }
             }
         }
@@ -164,15 +330,40 @@ public partial class ConfigurationTabViewModel : ViewModelBase
     {
         if (logFile == null) return;
 
+        if (logFile.IsFromProfile)
+        {
+            SetError(string.Format(CultureInfo.CurrentCulture, Strings.ProfileItemReadOnly, logFile.FileName));
+            return;
+        }
+
         try
         {
             await _logFileRepository.RemoveAsync(logFile.FilePath);
+            if (logFile.Origin == ItemOrigin.LocalOverride)
+            {
+                // The profile item of the same path shows again.
+                await LoadLogFilesAsync();
+                return;
+            }
+
             LogFiles.Remove(logFile);
         }
         catch (Exception ex)
         {
             SetError($"Failed to remove log file: {ex.Message}");
         }
+    }
+
+    /// <summary>Adds a newly saved local item; it replaces the profile item with the same path (shown as an override).</summary>
+    private void AddToList(LogFileInfo logFile)
+    {
+        var replaced = LogFiles.FirstOrDefault(l => l.IsFromProfile
+            && l.FilePath.Equals(logFile.FilePath, StringComparison.OrdinalIgnoreCase));
+        if (replaced is not null)
+            LogFiles.Remove(replaced);
+
+        LogFiles.Add(LogFileItemViewModel.FromEntity(
+            logFile, replaced is not null ? ItemOrigin.LocalOverride : ItemOrigin.Local));
     }
 
     [RelayCommand]
@@ -263,4 +454,10 @@ public partial class ConfigurationTabViewModel : ViewModelBase
         _refreshCts?.Dispose();
         _refreshCts = null;
     }
+}
+
+/// <summary>An entry of the Docker mode selector: the mode and its display text.</summary>
+public sealed record DockerModeOption(DockerMode Mode, string Label)
+{
+    public override string ToString() => Label;
 }

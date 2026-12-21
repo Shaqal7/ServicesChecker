@@ -70,6 +70,16 @@ public partial class MainWindowViewModel : ViewModelBase
         ServicesTab.StartAutoRefresh();
         ConfigurationTab.StartAutoRefresh();
         StatisticsTab.StartAutoRefresh();
+
+        ConfigurationTab.ConfigurationChanged += OnConfigurationChanged;
+    }
+
+    /// <summary>A changed setting (Docker mode, working folder) or a refreshed profile takes effect in the other tabs at once.</summary>
+    private void OnConfigurationChanged(object? sender, EventArgs e)
+    {
+        _ = ServicesTab.LoadServicesCommand.ExecuteAsync(null);
+        _ = ServicesTab.LoadContainersCommand.ExecuteAsync(null);
+        _ = StatisticsTab.RefreshCommand.ExecuteAsync(null);
     }
 
     private async Task LoadSettingsAsync()

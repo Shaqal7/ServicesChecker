@@ -6,7 +6,11 @@ namespace ServicesChecker.Domain.Entities;
 public sealed record ConfigItem<T>(T Item, ItemOrigin Origin);
 
 /// <summary>A rejected configuration entry (or unreadable file) with the reason.</summary>
-public sealed record ConfigProblem(string File, string Entry, string Reason);
+public sealed record ConfigProblem(string File, string Entry, string Reason)
+{
+    /// <summary><see cref="Entry"/> of a problem that concerns a whole file (unreadable or corrupt), not one entry in it.</summary>
+    public const string WholeFileEntry = "(file)";
+}
 
 /// <summary>The four configuration lists read from one place (profile, cache or local files).</summary>
 public class ProfileContent

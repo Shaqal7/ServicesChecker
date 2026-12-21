@@ -15,4 +15,94 @@
   <data name="UpdateBlockedByProcesses" xml:space="preserve">
     <value>Update postponed: another ServicesChecker process is running (PID: {0}). Close it and try again.</value>
   </data>
+  <data name="ConfigProfileHeader" xml:space="preserve">
+    <value>Team profile and settings</value>
+  </data>
+  <data name="ConfigProfilePathLabel" xml:space="preserve">
+    <value>Profile file (local or UNC path)</value>
+  </data>
+  <data name="ConfigProfilePathFromVariable" xml:space="preserve">
+    <value>The profile path is set by the {0} environment variable and cannot be changed here.</value>
+  </data>
+  <data name="ConfigPackagesRootLabel" xml:space="preserve">
+    <value>Working folder for package downloads</value>
+  </data>
+  <data name="ConfigDockerModeLabel" xml:space="preserve">
+    <value>Docker</value>
+  </data>
+  <data name="ConfigSaveSettings" xml:space="preserve">
+    <value>Save settings</value>
+  </data>
+  <data name="ConfigRefreshProfile" xml:space="preserve">
+    <value>Refresh profile</value>
+  </data>
+  <data name="DockerModeAuto" xml:space="preserve">
+    <value>Auto (use Docker when installed)</value>
+  </data>
+  <data name="DockerModeEnabled" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="DockerModeDisabled" xml:space="preserve">
+    <value>Disabled (never call docker)</value>
+  </data>
+  <data name="ProfileStateNone" xml:space="preserve">
+    <value>No profile configured.</value>
+  </data>
+  <data name="ProfileStateLoaded" xml:space="preserve">
+    <value>Profile loaded from {0}.</value>
+  </data>
+  <data name="ProfileStateCached" xml:space="preserve">
+    <value>Profile unavailable ({0}). Using the copy saved on {1}.</value>
+  </data>
+  <data name="ProfileStateUnavailable" xml:space="preserve">
+    <value>Profile unavailable: {0}</value>
+  </data>
+  <data name="SettingsSaved" xml:space="preserve">
+    <value>Settings saved.</value>
+  </data>
+  <data name="SettingsSaveFailed" xml:space="preserve">
+    <value>Failed to save settings: {0}</value>
+  </data>
+  <data name="SettingsLoadFailed" xml:space="preserve">
+    <value>Failed to read settings: {0}</value>
+  </data>
+  <data name="ProfilePathMustBeAbsolute" xml:space="preserve">
+    <value>The profile path must be absolute (for example D:\Profiles\team.json or \\server\profiles\team.json). Nothing was saved.</value>
+  </data>
+  <data name="PackagesRootMustBeAbsolute" xml:space="preserve">
+    <value>The working folder must be an absolute path (for example D:\Packages). Nothing was saved.</value>
+  </data>
+  <data name="OriginColumnHeader" xml:space="preserve">
+    <value>Source</value>
+  </data>
+  <data name="OriginProfile" xml:space="preserve">
+    <value>Profile</value>
+  </data>
+  <data name="OriginLocalOverride" xml:space="preserve">
+    <value>Local (overrides profile)</value>
+  </data>
+  <data name="OriginLocal" xml:space="preserve">
+    <value>Local</value>
+  </data>
+  <data name="ProfileItemReadOnly" xml:space="preserve">
+    <value>'{0}' comes from the team profile and cannot be edited or removed. Add a local item with the same name to override it.</value>
+  </data>
+  <data name="ConfigProblemsHeader" xml:space="preserve">
+    <value>Configuration problems</value>
+  </data>
+  <data name="ConfigProblemFormat" xml:space="preserve">
+    <value>{0}: {1} - {2}</value>
+  </data>
+  <data name="ServicesFileUnreadable" xml:space="preserve">
+    <value>Cannot read the local services list: {0}</value>
+  </data>
+  <data name="DockerNotRunning" xml:space="preserve">
+    <value>Docker is not running. Start Docker Desktop to see containers.</value>
+  </data>
+  <data name="DockerNotInstalled" xml:space="preserve">
+    <value>Docker is not installed (the docker command was not found).</value>
+  </data>
+  <data name="DockerStatisticsHidden" xml:space="preserve">
+    <value>Docker statistics are hidden because Docker is turned off or not installed. Change the Docker setting in the Configuration tab.</value>
+  </data>
 </root>

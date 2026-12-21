@@ -44,5 +44,5 @@ public class JsonPackagesConfigRepository : IPackagesConfigRepository
     }
 
     private static PackagesFileContent Failure(string reason) =>
-        new([], [], [new ConfigProblem(ConfigurationFiles.Packages, "(file)", reason)]);
+        new([], [], [new ConfigProblem(ConfigurationFiles.Packages, ConfigProblem.WholeFileEntry, reason)]);
 }

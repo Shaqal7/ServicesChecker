@@ -57,7 +57,7 @@ public sealed class MergedConfigurationService : IMergedConfigurationService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            packages = new PackagesFileContent([], [], [new ConfigProblem(ConfigurationFiles.Packages, "(file)", ex.Message)]);
+            packages = new PackagesFileContent([], [], [new ConfigProblem(ConfigurationFiles.Packages, ConfigProblem.WholeFileEntry, ex.Message)]);
         }
 
         problems.AddRange(packages.Problems);
@@ -90,7 +90,7 @@ public sealed class MergedConfigurationService : IMergedConfigurationService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            problems.Add(new ConfigProblem(ConfigurationFiles.Settings, "(file)", $"cannot read settings: {ex.Message}"));
+            problems.Add(new ConfigProblem(ConfigurationFiles.Settings, ConfigProblem.WholeFileEntry, $"cannot read settings: {ex.Message}"));
             return null;
         }
 
@@ -117,7 +117,7 @@ public sealed class MergedConfigurationService : IMergedConfigurationService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            problems.Add(new ConfigProblem(file, "(file)", $"cannot read the file: {ex.Message}"));
+            problems.Add(new ConfigProblem(file, ConfigProblem.WholeFileEntry, $"cannot read the file: {ex.Message}"));
             return [];
         }
     }

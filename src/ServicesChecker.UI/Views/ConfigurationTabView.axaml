@@ -3,6 +3,7 @@
              xmlns:vm="using:ServicesChecker.UI.ViewModels"
              xmlns:converters="using:ServicesChecker.UI.Converters"
              xmlns:controls="using:ServicesChecker.UI.Controls"
+             xmlns:res="using:ServicesChecker.UI.Resources"
              x:Class="ServicesChecker.UI.Views.ConfigurationTabView"
              x:DataType="vm:ConfigurationTabViewModel">
 
@@ -10,7 +11,7 @@
         <converters:StatusToColorConverter x:Key="StatusToColorConverter"/>
     </UserControl.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
         <!-- Error Message -->
         <Border Grid.Row="0"
                 Background="#FFEFEF"
@@ -46,8 +47,81 @@
             </Grid>
         </Border>
 
-        <!-- Header -->
+        <!-- Team profile and settings -->
         <Border Grid.Row="1"
+                Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16"
+                Margin="0,0,0,16">
+            <StackPanel Spacing="8">
+                <TextBlock Text="{x:Static res:Strings.ConfigProfileHeader}"
+                           FontSize="14"
+                           FontWeight="SemiBold"/>
+
+                <TextBlock Text="{x:Static res:Strings.ConfigProfilePathLabel}"
+                           FontSize="12"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <TextBox x:Name="ProfilePathBox"
+                         Text="{Binding ProfilePathInput}"
+                         IsEnabled="{Binding IsProfilePathEditable}"/>
+                <TextBlock Text="{Binding ProfilePathNote}"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="{StaticResource WarningBrush}"
+                           IsVisible="{Binding ProfilePathNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <TextBlock Text="{Binding ProfileStatusText}"
+                           FontSize="12"
+                           TextWrapping="Wrap"/>
+
+                <TextBlock Text="{x:Static res:Strings.ConfigPackagesRootLabel}"
+                           FontSize="12"
+                           Margin="0,4,0,0"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <TextBox Text="{Binding PackagesRootInput}"/>
+
+                <TextBlock Text="{x:Static res:Strings.ConfigDockerModeLabel}"
+                           FontSize="12"
+                           Margin="0,4,0,0"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <ComboBox ItemsSource="{Binding DockerModeOptions}"
+                          SelectedItem="{Binding SelectedDockerModeOption}"
+                          Width="300"/>
+
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                    <Button Content="{x:Static res:Strings.ConfigSaveSettings}"
+                            Command="{Binding SaveSettingsCommand}"
+                            Background="{StaticResource AccentBrush}"
+                            Foreground="White"/>
+                    <Button Content="{x:Static res:Strings.ConfigRefreshProfile}"
+                            Command="{Binding RefreshProfileCommand}"/>
+                    <TextBlock Text="{Binding SettingsInfo}"
+                               VerticalAlignment="Center"
+                               Foreground="#10B981"
+                               IsVisible="{Binding SettingsInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                </StackPanel>
+
+                <StackPanel Spacing="4"
+                            IsVisible="{Binding ConfigurationProblems.Count}">
+                    <TextBlock Text="{x:Static res:Strings.ConfigProblemsHeader}"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource WarningBrush}"/>
+                    <ItemsControl ItemsSource="{Binding ConfigurationProblems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Text="{Binding}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Header -->
+        <Border Grid.Row="2"
                 Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
                 BorderThickness="1"
@@ -84,7 +158,7 @@
         </Border>
 
         <!-- Log Files DataGrid -->
-        <DataGrid Grid.Row="2"
+        <DataGrid Grid.Row="3"
                   ItemsSource="{Binding LogFiles}"
                   SelectedItem="{Binding SelectedLogFile}"
                   AutoGenerateColumns="False"
@@ -112,6 +186,10 @@
                                     Binding="{Binding FileSizeFormatted}"
                                     Width="100"/>
 
+                <DataGridTextColumn Header="{x:Static res:Strings.OriginColumnHeader}"
+                                    Binding="{Binding OriginText}"
+                                    Width="150"/>
+
                 <DataGridTextColumn Header="Path"
                                     Binding="{Binding FilePath}"
                                     Width="300"/>
@@ -130,7 +208,7 @@
         </DataGrid>
 
         <!-- Empty State -->
-        <Border Grid.Row="2"
+        <Border Grid.Row="3"
                 IsVisible="{Binding !LogFiles.Count}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center">
@@ -150,7 +228,7 @@
         </Border>
 
         <!-- Loading Overlay -->
-        <Border Grid.Row="2"
+        <Border Grid.Row="3"
                 Background="#80000000"
                 IsVisible="{Binding IsBusy}">
             <TextBlock Text="Loading..."

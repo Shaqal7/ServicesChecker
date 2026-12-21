@@ -3,6 +3,7 @@
              xmlns:vm="using:ServicesChecker.UI.ViewModels"
              xmlns:converters="using:ServicesChecker.UI.Converters"
              xmlns:controls="using:ServicesChecker.UI.Controls"
+             xmlns:res="using:ServicesChecker.UI.Resources"
              x:Class="ServicesChecker.UI.Views.ServicesTabView"
              x:DataType="vm:ServicesTabViewModel">
 
@@ -100,8 +101,14 @@
                 CornerRadius="8"
                 Padding="16"
                 Margin="0,0,0,16"
-                IsVisible="{Binding Containers.Count}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
+                IsVisible="{Binding IsDockerVisible}">
+            <StackPanel Spacing="8">
+            <TextBlock Text="{Binding DockerMessage}"
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource WarningBrush}"
+                       IsVisible="{Binding DockerMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <StackPanel Orientation="Horizontal" Spacing="12"
+                        IsVisible="{Binding Containers.Count}">
                 <TextBlock Text="Change container:"
                            VerticalAlignment="Center"
                            FontWeight="SemiBold"/>
@@ -128,6 +135,7 @@
                 <Button Content="Switch"
                         Command="{Binding SwitchContainerCommand}"
                         IsEnabled="{Binding SelectedContainer, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+            </StackPanel>
             </StackPanel>
         </Border>
 
@@ -162,6 +170,10 @@
 
                 <DataGridTextColumn Header="Version"
                                     Binding="{Binding Version}"
+                                    Width="*"/>
+
+                <DataGridTextColumn Header="{x:Static res:Strings.OriginColumnHeader}"
+                                    Binding="{Binding OriginText}"
                                     Width="*"/>
 
                 <DataGridTemplateColumn Header="DB" Width="70">

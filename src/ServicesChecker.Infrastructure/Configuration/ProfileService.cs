@@ -53,7 +53,7 @@ public sealed class ProfileService : IProfileService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             settings = new AppSettings();
-            problems.Add(new ConfigProblem(ConfigurationFiles.Settings, "(file)", $"cannot read settings: {ex.Message}"));
+            problems.Add(new ConfigProblem(ConfigurationFiles.Settings, ConfigProblem.WholeFileEntry, $"cannot read settings: {ex.Message}"));
         }
 
         var variable = _environment.Get(ConfigurationFiles.ProfileEnvironmentVariable);
@@ -122,7 +122,7 @@ public sealed class ProfileService : IProfileService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            problems.Add(new ConfigProblem(ConfigurationFiles.ProfileCache, "(file)", $"cannot update the profile cache: {ex.Message}"));
+            problems.Add(new ConfigProblem(ConfigurationFiles.ProfileCache, ConfigProblem.WholeFileEntry, $"cannot update the profile cache: {ex.Message}"));
         }
     }
 

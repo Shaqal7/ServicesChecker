@@ -17,7 +17,9 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<IFileSystemService, FileSystemService>();
         services.AddSingleton<IWindowsServiceManager, WindowsServiceManager>();
         services.AddSingleton<IDockerStorageService, DockerStorageService>();
+        services.AddSingleton<IDockerCommandRunner, DockerCommandRunner>();
         services.AddSingleton<IDockerContainerManager, DockerContainerManager>();
+        services.AddSingleton<IDockerFeatureService, DockerFeatureService>();
 
         // HTTP client for REST endpoint checking
         services.AddHttpClient<IRestEndpointChecker, RestEndpointChecker>(client =>

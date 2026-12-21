@@ -9,10 +9,15 @@ namespace ServicesChecker.UI.ViewModels;
 public partial class StatisticsTabViewModel : ViewModelBase
 {
     private readonly IDockerStorageService _dockerStorageService;
+    private readonly IDockerFeatureService _dockerFeature;
     private CancellationTokenSource? _refreshCts;
 
     [ObservableProperty]
     private bool _isDockerInstalled;
+
+    /// <summary>Whether the Docker statistics are shown; false while Docker is turned off or not installed.</summary>
+    [ObservableProperty]
+    private bool _isDockerSectionVisible;
 
     [ObservableProperty]
     private string? _vhdxFilePath;
@@ -42,9 +47,10 @@ public partial class StatisticsTabViewModel : ViewModelBase
 
     public double DiskUsedPercentage => DiskSpace?.UsedPercentage ?? 0;
 
-    public StatisticsTabViewModel(IDockerStorageService dockerStorageService)
+    public StatisticsTabViewModel(IDockerStorageService dockerStorageService, IDockerFeatureService dockerFeature)
     {
         _dockerStorageService = dockerStorageService;
+        _dockerFeature = dockerFeature;
     }
 
     public virtual void StartAutoRefresh()
@@ -75,6 +81,11 @@ public partial class StatisticsTabViewModel : ViewModelBase
         {
             IsBusy = true;
             ClearError();
+
+            var state = await _dockerFeature.GetStateAsync();
+            IsDockerSectionVisible = state.IsVisible;
+            if (!state.IsVisible)
+                return;
 
             var info = await _dockerStorageService.GetStorageInfoAsync();
 
