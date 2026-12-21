@@ -276,6 +276,45 @@ public class DeploymentServiceTests : IDisposable
         _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "stop:Svc B", "start:Svc A");
     }
 
+    [Fact]
+    public async Task Deploy_UnexpectedErrorWhileStoppingAService_RestartsTheServicesStoppedSoFarAndLeavesFiles()
+    {
+        WriteInstall("app.dll", "v0");
+        _services["Svc B"].OnStop = () => throw new InvalidOperationException("unexpected service error");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.ServiceControlFailed, "Svc B", "unexpected service error"));
+        _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "start:Svc A");
+        _services["Svc A"].Status.Should().Be(ServiceStatus.Running);
+        Install().Should().BeEquivalentTo(new Dictionary<string, string> { ["app.dll"] = "v0" });
+        BackupDirectories().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Deploy_KillAfterStopTimeoutThrows_RestartsTheServicesStoppedSoFarAndLeavesFiles()
+    {
+        WriteInstall("app.dll", "v0");
+        D.KillOnStopTimeout = ["app-b-host.exe"];
+        _services["Svc B"].OnStop = () => new ServiceControlResult(ServiceControlOutcome.Timeout, "still running");
+        var processes = new Mock<IProcessRunner>();
+        processes
+            .Setup(p => p.KillByNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AggregateException("not all processes in the tree could be terminated"));
+        await PublishAndFetchAsync(("app.dll", "v1"));
+
+        var report = await CreateService(processes.Object).DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(e => e.Code == DeploymentCodes.ServiceControlFailed && e.Arguments[0] == "Svc B");
+        _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "start:Svc A");
+        _services["Svc A"].Status.Should().Be(ServiceStatus.Running);
+        Install().Should().BeEquivalentTo(new Dictionary<string, string> { ["app.dll"] = "v0" });
+        BackupDirectories().Should().BeEmpty();
+    }
+
     // ---- S17 copy failure and automatic rollback ----------------------------------------------------
 
     [Fact]
@@ -378,6 +417,36 @@ public class DeploymentServiceTests : IDisposable
         _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "start:Svc B", "start:Svc A");
     }
 
+    [Fact]
+    public async Task Deploy_SourceBackToTheDeployedPackageAfterAFailedCommand_DeploysItAgainInsteadOfNoChange()
+    {
+        var v1 = await PublishAndFetchAsync(("app.dll", "v1"));
+        (await CreateService().DeployAsync("App B")).Status.Should().Be(OperationStatus.Success);
+        var v2 = await PublishAndFetchAsync(("app.dll", "v2"));
+        D.PostDeploy = new PostDeployCommand { Command = HelperProcess.ExecutablePath, Args = "exit x 1" };
+        (await CreateService().DeployAsync("App B")).Status.Should().Be(OperationStatus.Failed);
+        D.PostDeploy = null;
+        // The broken build is withdrawn from the share: the source fetches the deployed package again.
+        Directory.Delete(Path.Combine(_share, v2), true);
+        (await FetchAsync()).Report.Status.Should().Be(OperationStatus.Success);
+        var before = await CreateService().GetInfoAsync("App B");
+        before!.FetchedVersion.Should().Be(v1);
+        before.NewerFetched.Should().BeTrue("the installation holds the files of the failed run, not the fetched package");
+        _services.ClearCalls();
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        Install()["app.dll"].Should().Be("v1");
+        _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "start:Svc B", "start:Svc A");
+        _services["Svc A"].Status.Should().Be(ServiceStatus.Running);
+        var state = await DeploymentStateAsync();
+        state.DeployedVersion.Should().Be(v1);
+        state.InstalledVersion.Should().Be(v1);
+        state.InstalledSucceeded.Should().BeTrue();
+        (await CreateService().GetInfoAsync("App B"))!.NewerFetched.Should().BeFalse();
+    }
+
     // ---- S19 compared files -------------------------------------------------------------------------
 
     [Fact]
@@ -424,6 +493,39 @@ public class DeploymentServiceTests : IDisposable
 
         report.Status.Should().Be(OperationStatus.Success, Describe(report));
         report.FileDifferences.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Deploy_ComparedFileWithAVeryLongLine_ReportsTheDifferenceWithShortenedLines()
+    {
+        D.CompareFiles = ["app.json"];
+        WriteInstall("app.json", new string('a', 20_000));
+        await PublishAndFetchAsync(("app.dll", "v1"), ("app.json", new string('b', 20_000)));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        var difference = report.FileDifferences.Should().ContainSingle().Subject;
+        difference.DiffLines.Should().HaveCount(3);
+        difference.DiffLines.Should().OnlyContain(l => l.Length <= 1_000);
+        difference.Truncated.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Deploy_ComparedBinaryFileDiffers_IsReportedWithoutALineDiff()
+    {
+        D.CompareFiles = ["native.bin"];
+        WriteInstall("native.bin", "MZ\0\0old " + new string('x', 5_000));
+        await PublishAndFetchAsync(("app.dll", "v1"), ("native.bin", "MZ\0\0new " + new string('y', 5_000)));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        Install()["native.bin"].Should().StartWith("MZ\0\0old");
+        var difference = report.FileDifferences.Should().ContainSingle().Subject;
+        difference.RelativePath.Should().Be("native.bin");
+        difference.DiffLines.Should().BeEmpty();
+        difference.Binary.Should().BeTrue();
     }
 
     // ---- S20 same package ---------------------------------------------------------------------------
@@ -498,6 +600,23 @@ public class DeploymentServiceTests : IDisposable
         report.Warnings.Should().Contain(w => w.Code == DeploymentCodes.ServiceNotStarted && w.Arguments[0] == "Svc A");
         _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "start:Svc B", "start:Svc A");
         (await DeploymentStateAsync()).DeployedVersion.Should().Be(version, "warnings do not undo the deployment");
+    }
+
+    [Fact]
+    public async Task Deploy_UnexpectedErrorWhileStartingAService_StartsTheOthersAndEndsWithWarning()
+    {
+        _services["Svc B"].OnStart = () => throw new InvalidOperationException("unexpected service error");
+        var version = await PublishAndFetchAsync(("app.dll", "v1"));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Warning, Describe(report));
+        report.Warnings.Should().Contain(new OperationMessage(DeploymentCodes.ServiceNotStarted, "Svc B", "unexpected service error"));
+        _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "start:Svc B", "start:Svc A");
+        _services["Svc A"].Status.Should().Be(ServiceStatus.Running);
+        var state = await DeploymentStateAsync();
+        state.DeployedVersion.Should().Be(version);
+        state.InstalledSucceeded.Should().BeTrue();
     }
 
     [Fact]
@@ -667,6 +786,64 @@ public class DeploymentServiceTests : IDisposable
         report.Status.Should().Be(OperationStatus.Failed);
         report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.NoBackup, "App B"));
         AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
+    public async Task Rollback_BackupDirectoryInStatePointsOutsideTheBackups_FailsWithoutChanges()
+    {
+        WriteInstall("x.txt", "v0");
+        await PublishAndFetchAsync(("x.txt", "v1"));
+        (await CreateService().DeployAsync("App B")).Status.Should().Be(OperationStatus.Success);
+        var real = BackupDirectories().Single();
+        var outside = Path.Combine(_app.Path, "outside");
+        Directory.CreateDirectory(Path.Combine(outside, "files"));
+        File.Copy(Path.Combine(real, "backup.json"), Path.Combine(outside, "backup.json"));
+        File.WriteAllText(Path.Combine(outside, "files", "x.txt"), "outside");
+        var relative = Path.GetRelativePath(Path.GetDirectoryName(real)!, outside);
+        relative.Should().StartWith("..");
+        var edited = await _state.UpdateAsync(s =>
+        {
+            s.Deployments[D.Name].Backups[^1].Directory = relative;
+            return s;
+        });
+        edited.Saved.Should().BeTrue();
+        _services.ClearCalls();
+
+        var report = await CreateService().RollbackAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(e => e.Code == DeploymentCodes.BackupUnreadable);
+        Install().Should().BeEquivalentTo(new Dictionary<string, string> { ["x.txt"] = "v1" });
+        _services.Calls.Should().BeEmpty();
+        Directory.Exists(real).Should().BeTrue();
+        File.ReadAllText(Path.Combine(outside, "files", "x.txt")).Should().Be("outside");
+    }
+
+    [Fact]
+    public async Task Rollback_ToAVersionWhoseRunFailed_LeavesNoDeployedVersionAndChecksTheEndpoints()
+    {
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        (await CreateService().DeployAsync("App B")).Status.Should().Be(OperationStatus.Success);
+        var v2 = await PublishAndFetchAsync(("app.dll", "v2"));
+        D.PostDeploy = new PostDeployCommand { Command = HelperProcess.ExecutablePath, Args = "exit x 1" };
+        (await CreateService().DeployAsync("App B")).Status.Should().Be(OperationStatus.Failed);
+        D.PostDeploy = null;
+        await PublishAndFetchAsync(("app.dll", "v3"));
+        (await CreateService().DeployAsync("App B")).Status.Should().Be(OperationStatus.Success);
+        D.VerifyEndpoints = [Url];
+        _endpoints.Invocations.Clear();
+
+        var report = await CreateService().RollbackAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        Install()["app.dll"].Should().Be("v2");
+        var state = await DeploymentStateAsync();
+        state.InstalledVersion.Should().Be(v2);
+        state.InstalledSucceeded.Should().BeFalse();
+        state.DeployedIdentity.Should().BeNull("the restored version never deployed successfully");
+        state.DeployedVersion.Should().BeNull();
+        state.DeployedAt.Should().BeNull();
+        _endpoints.Verify(e => e.CheckHealthWithResponseAsync(Url, It.IsAny<CancellationToken>()), Times.AtLeastOnce);
     }
 
     // ---- S26 update ---------------------------------------------------------------------------------
@@ -1038,7 +1215,7 @@ public class DeploymentServiceTests : IDisposable
 
     // ---- helpers ------------------------------------------------------------------------------------
 
-    private DeploymentService CreateService()
+    private DeploymentService CreateService(IProcessRunner? processes = null)
     {
         var configuration = new Mock<IMergedConfigurationService>();
         configuration
@@ -1052,7 +1229,7 @@ public class DeploymentServiceTests : IDisposable
         var log = new FileOperationLog(_app.FileSystem, _time);
         var fetch = new PackageFetchService(configuration.Object, _lock, _state, log, _app.FileSystem, _time);
         return new DeploymentService(
-            configuration.Object, _lock, _state, log, fetch, _services, new ProcessRunner(), _endpoints.Object, _time,
+            configuration.Object, _lock, _state, log, fetch, _services, processes ?? new ProcessRunner(), _endpoints.Object, _time,
             new DeploymentOptions { KillGracePeriod = TimeSpan.FromSeconds(5), VerifyRetryInterval = TimeSpan.FromMilliseconds(100) });
     }
 

@@ -10,9 +10,9 @@ namespace ServicesChecker.Infrastructure.Operations;
 /// Deployment as an overlay copy with a backup, rollback and the "update" action (spec 5.3 - 5.5).
 /// <para>
 /// Order of a deployment: (1) locks <c>deployment:</c> and <c>source:</c>; (2) validation of everything, a pending
-/// latest backup refuses; (3) same identity as the last successful deployment → <c>NoChange</c>; (4) file list, empty →
-/// failure; (5) services stopped in order (kill and a grace period after a timeout), a failure starts again what this
-/// run stopped; (6) backup written completely and registered as pending before the first write to the installation
+/// latest backup refuses; (3) same identity as the last successful deployment, still installed by a successful run →
+/// <c>NoChange</c>; (4) file list, empty → failure; (5) services stopped in order (kill and a grace period after a
+/// timeout), a failure (also an unexpected error) starts again what this run stopped; (6) backup written completely and registered as pending before the first write to the installation
 /// (reused when the previous run of the same package failed in its command); (7) overlay copy and removal of files of
 /// the previous manifest gone from the package; (8) compared files; a failure in 7 or 8 restores from the backup
 /// (<c>RolledBack</c>), a failed restore leaves services stopped and the backup pending; (9) manifest, installed
@@ -97,7 +97,7 @@ public sealed class DeploymentService : IDeploymentService
         var state = (await _stateStore.ReadAsync(cancellationToken)).State;
         state.Deployments.TryGetValue(deployment.Name, out var deployed);
         state.Sources.TryGetValue(deployment.From, out var fetched);
-        var newer = fetched?.FetchedAt is not null && !SameIdentity(fetched.Identity, deployed?.DeployedIdentity);
+        var newer = fetched?.FetchedAt is not null && !IsDeployed(fetched.Identity, deployed);
         return new DeploymentInfo(
             deployment.Name, deployment.From,
             deployed?.DeployedIdentity, deployed?.DeployedVersion, deployed?.DeployedAt,
@@ -260,11 +260,12 @@ public sealed class DeploymentService : IDeploymentService
             return;
         }
 
-        // (3) the same package as the last successful deployment; no identity on either side means different.
+        // (3) the same package as the last successful deployment, still installed by a successful run; no identity
+        // on either side means different.
         read.Sources.TryGetValue(target.Source!.Name, out var fetched);
         var identity = fetched?.Identity;
         var version = fetched?.Version;
-        if (!force && SameIdentity(identity, state?.DeployedIdentity))
+        if (!force && IsDeployed(identity, state))
         {
             run.Begin(DeploymentCodes.StepAlreadyDeployed, version ?? string.Empty);
             run.Finish(StepResult.Skipped);
@@ -458,6 +459,16 @@ public sealed class DeploymentService : IDeploymentService
     private static bool SameIdentity(string? first, string? second) =>
         first is not null && second is not null && string.Equals(first, second, StringComparison.Ordinal);
 
+    /// <summary>
+    /// "Already deployed" (spec 5.3 step 2): the package is the last successfully deployed one and the installation
+    /// still holds it from a successful run. After a failed run of another package the installation holds that
+    /// package's files (and its services may be stopped), so the last successful one counts as not deployed.
+    /// </summary>
+    private static bool IsDeployed(string? identity, DeploymentState? state) =>
+        state is { InstalledSucceeded: true }
+        && SameIdentity(identity, state.DeployedIdentity)
+        && SameIdentity(identity, state.InstalledIdentity);
+
     /// <summary>Manifest entries that point into the installation (the state file may have been edited by hand).</summary>
     private static List<string> SafeManifest(IEnumerable<string>? manifest, string installDir) =>
         (manifest ?? [])
@@ -469,8 +480,8 @@ public sealed class DeploymentService : IDeploymentService
 
     /// <summary>
     /// Stops the services in order; after a timeout kills the processes of <c>killOnStopTimeout</c> and waits the grace
-    /// period. Returns the services this run stopped (not the ones already stopped), or null after a failure, when the
-    /// services stopped so far are running again.
+    /// period. Returns the services this run stopped (not the ones already stopped), or null after a failure (an
+    /// unexpected error of the service manager or the kill included), when the services stopped so far are running again.
     /// </summary>
     private async Task<List<string>?> StopServicesAsync(OperationRun run, Deployment deployment)
     {
@@ -478,19 +489,18 @@ public sealed class DeploymentService : IDeploymentService
         foreach (var service in deployment.StopServices)
         {
             run.Begin(DeploymentCodes.StepStopService, service);
-            var wasStopped = await _services.GetStatusAsync(service, CancellationToken.None) == ServiceStatus.Stopped;
-            var result = await _services.TryStopAsync(service, TimeSpan.FromSeconds(deployment.StopTimeoutSeconds), CancellationToken.None);
-            if (result.Outcome == ServiceControlOutcome.Timeout && deployment.KillOnStopTimeout.Count > 0)
+            bool wasStopped;
+            ServiceControlResult result;
+            try
             {
-                run.Finish(StepResult.Warning);
-                run.Begin(DeploymentCodes.StepKillProcesses, [.. deployment.KillOnStopTimeout]);
-                var killed = 0;
-                foreach (var process in deployment.KillOnStopTimeout)
-                    killed += await _processes.KillByNameAsync(process, CancellationToken.None);
-                run.Finish(StepResult.Success, [.. deployment.KillOnStopTimeout, Count(killed)]);
-
-                run.Begin(DeploymentCodes.StepStopService, service);
-                result = await _services.TryStopAsync(service, _options.KillGracePeriod, CancellationToken.None);
+                wasStopped = await _services.GetStatusAsync(service, CancellationToken.None) == ServiceStatus.Stopped;
+                result = await StopServiceAsync(run, service, deployment);
+            }
+            catch (Exception ex)
+            {
+                // Nothing after this point would start the services this run stopped.
+                wasStopped = false;
+                result = new ServiceControlResult(ServiceControlOutcome.Failed, ex.Message);
             }
 
             if (!result.Succeeded)
@@ -508,13 +518,42 @@ public sealed class DeploymentService : IDeploymentService
         return stopped;
     }
 
-    /// <summary>Starts services in the given order; one that does not run in time is a warning.</summary>
+    private async Task<ServiceControlResult> StopServiceAsync(OperationRun run, string service, Deployment deployment)
+    {
+        var result = await _services.TryStopAsync(service, TimeSpan.FromSeconds(deployment.StopTimeoutSeconds), CancellationToken.None);
+        if (result.Outcome != ServiceControlOutcome.Timeout || deployment.KillOnStopTimeout.Count == 0)
+            return result;
+
+        run.Finish(StepResult.Warning);
+        run.Begin(DeploymentCodes.StepKillProcesses, [.. deployment.KillOnStopTimeout]);
+        var killed = 0;
+        foreach (var process in deployment.KillOnStopTimeout)
+            killed += await _processes.KillByNameAsync(process, CancellationToken.None);
+        run.Finish(StepResult.Success, [.. deployment.KillOnStopTimeout, Count(killed)]);
+
+        run.Begin(DeploymentCodes.StepStopService, service);
+        return await _services.TryStopAsync(service, _options.KillGracePeriod, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Starts services in the given order; one that does not run in time, or whose start fails with an unexpected
+    /// error, is a warning and the next ones are still started.
+    /// </summary>
     private async Task StartServicesAsync(OperationRun run, IEnumerable<string> services, Deployment deployment)
     {
         foreach (var service in services.ToList())
         {
             run.Begin(DeploymentCodes.StepStartService, service);
-            var result = await _services.TryStartAsync(service, TimeSpan.FromSeconds(deployment.StartTimeoutSeconds), CancellationToken.None);
+            ServiceControlResult result;
+            try
+            {
+                result = await _services.TryStartAsync(service, TimeSpan.FromSeconds(deployment.StartTimeoutSeconds), CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                result = new ServiceControlResult(ServiceControlOutcome.Failed, ex.Message);
+            }
+
             if (result.Succeeded)
             {
                 run.Finish(StepResult.Success);
@@ -671,9 +710,16 @@ public sealed class DeploymentService : IDeploymentService
                 if (DeploymentFiles.SameContent(package, installed))
                     continue;
 
-                var (lines, truncated) = LineDiff.Compute(File.ReadAllLines(installed), File.ReadAllLines(package), _options.MaxDiffLines);
-                run.Report.FileDifferences.Add(new FileDifference(relative, package, installed, lines, truncated));
                 differences++;
+                if (DeploymentFiles.LooksBinary(installed) || DeploymentFiles.LooksBinary(package))
+                {
+                    run.Report.FileDifferences.Add(new FileDifference(relative, package, installed, [], false, Binary: true));
+                    continue;
+                }
+
+                var (lines, truncated) = LineDiff.Compute(
+                    File.ReadAllLines(installed), File.ReadAllLines(package), _options.MaxDiffLines, _options.MaxDiffLineLength);
+                run.Report.FileDifferences.Add(new FileDifference(relative, package, installed, lines, truncated));
             }
 
             run.Finish(differences > 0 ? StepResult.Warning : StepResult.Success, Count(differences));

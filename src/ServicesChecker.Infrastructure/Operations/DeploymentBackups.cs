@@ -55,7 +55,15 @@ internal sealed partial class DeploymentBackups
     /// <summary>Checked again right before writing: no part of the backup directory became a junction or a symbolic link.</summary>
     public bool IsPlainDirectory() => !IsLink(Path.GetDirectoryName(Root)!) && !IsLink(Root);
 
+    /// <summary>Path of a backup directory, for messages and for names this class generated.</summary>
     public string PathOf(string backupName) => Path.Combine(Root, backupName);
+
+    /// <summary>
+    /// Path of a backup named in the deploy state: null unless the name has the time-stamp format, so a hand-edited
+    /// or damaged entry (<c>..\x</c>, a rooted path) never reads or restores files from outside <see cref="Root"/>.
+    /// </summary>
+    private string? Resolve(string backupName) =>
+        BackupNamePattern().IsMatch(backupName) ? Path.Combine(Root, backupName) : null;
 
     /// <summary>A new time-stamped name not used on disk or in <paramref name="registered"/> (later by 1 ms when taken).</summary>
     public string NewName(DateTimeOffset now, IEnumerable<BackupRecord> registered)
@@ -106,7 +114,13 @@ internal sealed partial class DeploymentBackups
     public BackupContent? Read(string name, out string? error)
     {
         error = null;
-        var path = Path.Combine(PathOf(name), DescriptionFile);
+        if (Resolve(name) is not { } directory)
+        {
+            error = "not a backup directory name";
+            return null;
+        }
+
+        var path = Path.Combine(directory, DescriptionFile);
         try
         {
             var content = JsonSerializer.Deserialize<BackupContent>(File.ReadAllText(path), OperationJson.Indented);
@@ -123,17 +137,22 @@ internal sealed partial class DeploymentBackups
 
     /// <summary>Whether the backup holds a copy of <paramref name="relative"/>.</summary>
     public bool HasFile(string name, string relative) =>
-        DeploymentFiles.Under(Path.Combine(PathOf(name), FilesDirectory), relative) is { } path && File.Exists(path);
+        Resolve(name) is { } directory
+        && DeploymentFiles.Under(Path.Combine(directory, FilesDirectory), relative) is { } path && File.Exists(path);
 
     /// <summary>
     /// Puts the installation back to what the backup describes: overwritten and removed files are copied back (a file
     /// missing from the backup is left as it is, one already equal is not written), added files are deleted. Returns
-    /// the relative paths that could not be restored, each reported through <paramref name="restored"/> otherwise.
+    /// the relative paths that could not be restored, each reported through <paramref name="restored"/> otherwise. A
+    /// name that is not a backup directory name restores nothing and returns every listed path.
     /// </summary>
     public List<string> Restore(string name, BackupContent content, string installDir, Action<string>? restored = null)
     {
+        if (Resolve(name) is not { } directory)
+            return [.. content.Overwritten.Concat(content.Removed).Concat(content.Added).Distinct(StringComparer.OrdinalIgnoreCase)];
+
         var failures = new List<string>();
-        var files = Path.Combine(PathOf(name), FilesDirectory);
+        var files = Path.Combine(directory, FilesDirectory);
         foreach (var relative in content.Overwritten.Concat(content.Removed).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var source = DeploymentFiles.Under(files, relative);
@@ -179,13 +198,13 @@ internal sealed partial class DeploymentBackups
     public bool Remove(string name, out string? error)
     {
         error = null;
-        if (!BackupNamePattern().IsMatch(name))
+        if (Resolve(name) is not { } path)
         {
             error = "not a backup directory name";
             return false;
         }
 
-        var directory = Path.GetFullPath(PathOf(name));
+        var directory = Path.GetFullPath(path);
         if (!string.Equals(Path.GetDirectoryName(directory), Root, StringComparison.OrdinalIgnoreCase))
         {
             error = "not a backup directory";

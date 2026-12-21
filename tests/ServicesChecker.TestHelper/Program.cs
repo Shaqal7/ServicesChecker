@@ -21,7 +21,9 @@ using ServicesChecker.TestHelper;
 //   wait <appDir>                              print READY and sleep until killed (a process to kill by name)
 //   exit <appDir> <code> [<line>...]           print every line, then exit with <code>
 //   read-stdin <appDir>                        read standard input to its end, print READ <characters>, exit 0
-//   spawn-child <appDir>                       start "wait" as a child process, print CHILD <pid>, sleep until killed
+//   spawn-child <appDir>                       start "wait" of ServicesChecker.TestHelper.exe (the original, also
+//                                              from a renamed copy) as a child process, print CHILD <pid>, sleep
+//                                              until killed
 //   deploy-freeze <appDir> <config.json> <deployment> <files>
 //                                              deploy (force) with the configuration in <config.json>; after
 //                                              <files> copied files print FROZEN and hang, so the test can kill
@@ -141,7 +143,7 @@ switch (args[0])
 
     case "spawn-child":
     {
-        var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+        var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "ServicesChecker.TestHelper.exe"))
         {
             ArgumentList = { "wait", args[1] },
             UseShellExecute = false,

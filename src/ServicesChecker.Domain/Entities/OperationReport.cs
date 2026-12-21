@@ -40,9 +40,13 @@ public sealed record OperationStep(
     StepResult Result);
 
 /// <summary>A compared file that differs between the package and the installation.</summary>
+/// <param name="DiffLines">The line difference, cut to a number of lines and each line to a length.</param>
+/// <param name="Truncated">Lines were left out or shortened.</param>
+/// <param name="Binary">One of the files is binary: no line difference is computed.</param>
 public sealed record FileDifference(
     string RelativePath,
     string PackagePath,
     string InstalledPath,
     IReadOnlyList<string> DiffLines,
-    bool Truncated);
+    bool Truncated,
+    bool Binary = false);

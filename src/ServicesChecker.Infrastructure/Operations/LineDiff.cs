@@ -10,9 +10,15 @@ public static class LineDiff
     // Above this many cells of the longest-common-subsequence table the changed middle is shown as one hunk.
     private const long MaxTableCells = 4_000_000;
 
-    /// <returns>At most <paramref name="maxLines"/> lines, and whether lines were cut off.</returns>
+    /// <summary>Appended to a line shortened to <c>maxLineLength</c> characters.</summary>
+    public const string CutMarker = "...";
+
+    /// <returns>
+    /// At most <paramref name="maxLines"/> lines, each removed or added line longer than <paramref name="maxLineLength"/>
+    /// characters cut to that length plus <see cref="CutMarker"/>, and whether lines were left out or cut.
+    /// </returns>
     public static (IReadOnlyList<string> Lines, bool Truncated) Compute(
-        IReadOnlyList<string> installed, IReadOnlyList<string> package, int maxLines)
+        IReadOnlyList<string> installed, IReadOnlyList<string> package, int maxLines, int maxLineLength = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(installed);
         ArgumentNullException.ThrowIfNull(package);
@@ -65,7 +71,16 @@ public static class LineDiff
         }
 
         var limit = Math.Max(0, maxLines);
-        return lines.Count > limit ? (lines.Take(limit).ToList(), true) : (lines, false);
+        var truncated = lines.Count > limit;
+        var width = Math.Max(1, maxLineLength);
+        var kept = lines.Take(limit).Select(l =>
+        {
+            if (l.Length <= width || l.StartsWith("@@", StringComparison.Ordinal))
+                return l;
+            truncated = true;
+            return string.Concat(l.AsSpan(0, width), CutMarker);
+        }).ToList();
+        return (kept, truncated);
     }
 
     private enum Edit

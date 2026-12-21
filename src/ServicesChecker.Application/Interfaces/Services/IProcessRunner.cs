@@ -8,8 +8,9 @@ namespace ServicesChecker.Application.Interfaces.Services;
 public interface IProcessRunner
 {
     /// <summary>
-    /// Kills every process with the given name together with its process tree. The name is compared with
-    /// and without <c>.exe</c> alike; the current process is never killed. Returns the number of processes killed.
+    /// Kills every process with the given name, but not its child processes (they have other names and are not
+    /// on the kill list). The name is compared with and without <c>.exe</c> alike; the current process is never
+    /// killed. Returns the number of processes killed.
     /// </summary>
     Task<int> KillByNameAsync(string processName, CancellationToken cancellationToken = default);
 

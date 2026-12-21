@@ -43,6 +43,15 @@ public class LineDiffTests
     }
 
     [Fact]
+    public void Compute_LineLongerThanTheLineLimit_IsCutAndMarkedTruncated()
+    {
+        var (lines, truncated) = LineDiff.Compute(["short"], [new string('x', 50)], 100, 10);
+
+        lines.Should().Equal("@@ -1,1 +1,1 @@", "-short", "+xxxxxxxxx" + LineDiff.CutMarker);
+        truncated.Should().BeTrue();
+    }
+
+    [Fact]
     public void Compute_EmptyInstalledFile_ReportsEveryLineAsAdded()
     {
         var (lines, _) = LineDiff.Compute([], ["x", "y"], 100);

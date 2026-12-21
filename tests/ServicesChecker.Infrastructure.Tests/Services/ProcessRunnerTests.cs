@@ -92,6 +92,28 @@ public class ProcessRunnerTests
     }
 
     [Fact]
+    public async Task KillByNameAsync_ProcessWithAChildOfAnotherName_KillsOnlyTheNamedProcess()
+    {
+        var name = $"sc-kill-{Guid.NewGuid():N}"[..20];
+        using var parent = HelperProcess.StartNamed(name, "spawn-child", WorkingDirectory);
+        var line = await parent.ReadLineAsync();
+        line.Should().StartWith("CHILD ");
+        var childId = int.Parse(line["CHILD ".Length..], System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            var killed = await _runner.KillByNameAsync(name);
+
+            killed.Should().Be(1);
+            parent.HasExited.Should().BeTrue();
+            IsRunning(childId).Should().BeTrue("only processes named in killOnStopTimeout are killed, not their children");
+        }
+        finally
+        {
+            KillById(childId);
+        }
+    }
+
+    [Fact]
     public async Task KillByNameAsync_NoSuchProcess_ReturnsZero()
     {
         (await _runner.KillByNameAsync($"sc-none-{Guid.NewGuid():N}")).Should().Be(0);
@@ -99,6 +121,20 @@ public class ProcessRunnerTests
 
     private static CommandRequest Request(string arguments, TimeSpan? timeout = null) =>
         new(HelperProcess.ExecutablePath, arguments, WorkingDirectory, timeout ?? TimeSpan.FromSeconds(30));
+
+    private static void KillById(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            process.Kill();
+            process.WaitForExit(5000);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // already gone
+        }
+    }
 
     private static bool IsRunning(int processId)
     {

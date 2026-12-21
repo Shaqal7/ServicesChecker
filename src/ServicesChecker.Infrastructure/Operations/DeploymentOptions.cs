@@ -14,4 +14,7 @@ public sealed class DeploymentOptions
 
     /// <summary>Lines of a compared file difference kept in the report.</summary>
     public int MaxDiffLines { get; init; } = 100;
+
+    /// <summary>Characters of one line of a compared file difference kept in the report (a minified file is one line).</summary>
+    public int MaxDiffLineLength { get; init; } = 500;
 }

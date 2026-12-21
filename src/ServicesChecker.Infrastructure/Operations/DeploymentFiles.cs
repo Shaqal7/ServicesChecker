@@ -119,6 +119,25 @@ internal static class DeploymentFiles
         File.Delete(path);
     }
 
+    /// <summary>
+    /// Whether the file looks binary: a NUL byte in its first 8000 bytes (the heuristic of git). A file that cannot be
+    /// read counts as not binary; reading it for the line difference reports the error.
+    /// </summary>
+    public static bool LooksBinary(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[8000];
+            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            return buffer.AsSpan(0, read).Contains((byte)0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Byte comparison; a file that cannot be read counts as different.</summary>
     public static bool SameContent(string first, string second)
     {

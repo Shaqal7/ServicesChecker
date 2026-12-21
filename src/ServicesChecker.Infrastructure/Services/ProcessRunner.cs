@@ -39,7 +39,8 @@ public sealed class ProcessRunner : IProcessRunner
                     continue;
                 try
                 {
-                    process.Kill(entireProcessTree: true);
+                    // Only the named process: its children have other names and are not on the kill list.
+                    process.Kill();
                     await process.WaitForExitAsync(cancellationToken).WaitAsync(ExitWait, cancellationToken);
                     killed++;
                 }
@@ -147,8 +148,9 @@ public sealed class ProcessRunner : IProcessRunner
         {
             process.Kill(entireProcessTree: true);
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException or AggregateException)
         {
+            // AggregateException: a part of the tree could not be terminated; the command is reported as timed out anyway.
             Trace.WriteLine($"ServicesChecker: cannot kill process {process.Id}: {ex.Message}");
         }
     }
