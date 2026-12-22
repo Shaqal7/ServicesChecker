@@ -21,6 +21,8 @@ using ServicesChecker.TestHelper;
 //   wait <appDir>                              print READY and sleep until killed (a process to kill by name)
 //   exit <appDir> <code> [<line>...]           print every line, then exit with <code>
 //   read-stdin <appDir>                        read standard input to its end, print READ <characters>, exit 0
+//   sleep <appDir> <milliseconds> <marker>     create <marker>.started, sleep, create <marker>.done, print SLEPT,
+//                                              exit 0 (a slow post-deploy command a test can wait for)
 //   spawn-child <appDir>                       start "wait" of ServicesChecker.TestHelper.exe (the original, also
 //                                              from a renamed copy) as a child process, print CHILD <pid>, sleep
 //                                              until killed
@@ -138,6 +140,16 @@ switch (args[0])
     {
         var input = Console.In.ReadToEnd();
         Console.WriteLine($"READ {input.Length}");
+        return 0;
+    }
+
+    case "sleep":
+    {
+        var marker = args[3];
+        File.WriteAllText(marker + ".started", string.Empty);
+        Thread.Sleep(int.Parse(args[2], CultureInfo.InvariantCulture));
+        File.WriteAllText(marker + ".done", string.Empty);
+        Console.WriteLine("SLEPT");
         return 0;
     }
 

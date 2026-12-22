@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="FluentAssertions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ServicesChecker.Mcp\ServicesChecker.Mcp.csproj" />
+    <!-- The post-deploy command of the integration tests; its executable is copied next to the test assembly. -->
+    <ProjectReference Include="..\ServicesChecker.TestHelper\ServicesChecker.TestHelper.csproj" />
+    <!-- Built before the tests: the integration tests copy its output and run ServicesChecker.exe in MCP mode. -->
+    <ProjectReference Include="..\..\src\ServicesChecker.UI\ServicesChecker.UI.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>UiOutputDirectory</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\..\src\ServicesChecker.UI\bin\$(Configuration)\$(TargetFramework)\</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
