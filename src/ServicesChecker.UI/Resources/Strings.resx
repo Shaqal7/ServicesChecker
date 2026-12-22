@@ -210,6 +210,18 @@
   <data name="PackagesConfirmCommand" xml:space="preserve">
     <value>Command run after the files are copied: {0}</value>
   </data>
+  <data name="CloseWhileRunningQuestion" xml:space="preserve">
+    <value>A package operation is still running. Ending it now could leave services stopped and files partly copied. Close the window when it has finished?</value>
+  </data>
+  <data name="CloseWhenFinished" xml:space="preserve">
+    <value>Close when finished</value>
+  </data>
+  <data name="CloseKeepOpen" xml:space="preserve">
+    <value>Keep open</value>
+  </data>
+  <data name="ClosePending" xml:space="preserve">
+    <value>The window closes when the running operation has finished.</value>
+  </data>
   <data name="PackagesConfirmInstallDir" xml:space="preserve">
     <value>Installation folder: {0}</value>
   </data>

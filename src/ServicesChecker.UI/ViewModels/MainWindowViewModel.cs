@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Styling;
@@ -53,7 +54,24 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string? _updateStatusMessage;
 
+    /// <summary>The window was asked to close during an operation and the user has not answered yet.</summary>
+    [ObservableProperty]
+    private bool _isCloseQuestionVisible;
+
+    /// <summary>The user chose to close; the window waits for the running operation.</summary>
+    [ObservableProperty]
+    private bool _isClosePending;
+
     public string CurrentVersion => _updateService.GetCurrentVersion();
+
+    /// <summary>
+    /// Whether ending the process now would cut an operation off half way. Closing the window and restarting
+    /// for an update both depend on it.
+    /// </summary>
+    public bool HasRunningOperation => PackagesTab.HasRunningOperation;
+
+    /// <summary>Raised when a pending close can be carried out.</summary>
+    public event EventHandler? CloseRequested;
 
     public MainWindowViewModel(
         ServicesTabViewModel servicesTab,
@@ -80,6 +98,49 @@ public partial class MainWindowViewModel : ViewModelBase
         StatisticsTab.StartAutoRefresh();
 
         ConfigurationTab.ConfigurationChanged += OnConfigurationChanged;
+        PackagesTab.PropertyChanged += OnPackagesTabPropertyChanged;
+    }
+
+    /// <summary>
+    /// Whether the window may close now. While an operation runs it may not: the user is asked whether to close
+    /// once the operation has finished.
+    /// </summary>
+    public bool RequestClose()
+    {
+        if (!HasRunningOperation)
+            return true;
+
+        IsCloseQuestionVisible = !IsClosePending;
+        return false;
+    }
+
+    [RelayCommand]
+    private void CloseWhenFinished()
+    {
+        IsCloseQuestionVisible = false;
+        IsClosePending = true;
+
+        // The operation may have finished while the question was on screen.
+        CloseIfPendingAndIdle();
+    }
+
+    [RelayCommand]
+    private void KeepOpen()
+    {
+        IsCloseQuestionVisible = false;
+        IsClosePending = false;
+    }
+
+    private void OnPackagesTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PackagesTabViewModel.HasRunningOperation))
+            CloseIfPendingAndIdle();
+    }
+
+    private void CloseIfPendingAndIdle()
+    {
+        if (IsClosePending && !HasRunningOperation)
+            CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>A changed setting (Docker mode, working folder) or a refreshed profile takes effect in the other tabs at once.</summary>
@@ -176,7 +237,7 @@ public partial class MainWindowViewModel : ViewModelBase
             var stagingPath = await _updateService.DownloadUpdateAsync(AvailableUpdate, progress);
 
             // The restart would end a running package operation half way.
-            if (PackagesTab.HasRunningOperation)
+            if (HasRunningOperation)
             {
                 IsDownloadingUpdate = false;
                 IsUpdateAvailable = true;

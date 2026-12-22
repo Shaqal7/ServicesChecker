@@ -199,6 +199,14 @@ public static class Strings
 
     public static string UpdateBlockedByOperation => Get(nameof(UpdateBlockedByOperation));
 
+    public static string CloseWhileRunningQuestion => Get(nameof(CloseWhileRunningQuestion));
+
+    public static string CloseWhenFinished => Get(nameof(CloseWhenFinished));
+
+    public static string CloseKeepOpen => Get(nameof(CloseKeepOpen));
+
+    public static string ClosePending => Get(nameof(ClosePending));
+
     public static string Status_Success => Get(nameof(Status_Success));
 
     public static string Status_NoChange => Get(nameof(Status_NoChange));
