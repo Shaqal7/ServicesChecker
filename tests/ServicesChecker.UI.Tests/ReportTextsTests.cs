@@ -2,6 +2,7 @@ using System.Reflection;
 using FluentAssertions;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Mcp;
 using ServicesChecker.UI.Resources;
 
 namespace ServicesChecker.UI.Tests;
@@ -11,14 +12,41 @@ public class ReportTextsTests
     public static TheoryData<string> Codes()
     {
         var data = new TheoryData<string>();
-        var codes = new[] { typeof(DeploymentCodes), typeof(PackageFetchCodes), typeof(OperationCodes) }
-            .SelectMany(t => t.GetFields(BindingFlags.Public | BindingFlags.Static))
-            .Where(f => f.IsLiteral && !f.Name.EndsWith("Operation", StringComparison.Ordinal))
+        var codes = new[] { typeof(DeploymentCodes), typeof(PackageFetchCodes), typeof(OperationCodes), typeof(McpCodes) }
+            .SelectMany(Constants)
+            .Where(f => !f.Name.EndsWith("Operation", StringComparison.Ordinal) && f.Name != nameof(McpCodes.ToolCallPrefix))
             .Select(f => (string)f.GetRawConstantValue()!)
             .Distinct();
         foreach (var code in codes)
             data.Add(code);
         return data;
+    }
+
+    /// <summary>Operations of the reports, also the tool call entries of the MCP server (<c>mcp:&lt;tool&gt;</c>).</summary>
+    public static TheoryData<string> Operations()
+    {
+        var data = new TheoryData<string>();
+        var operations = new[] { typeof(DeploymentCodes), typeof(PackageFetchCodes), typeof(OperationCodes) }
+            .SelectMany(Constants)
+            .Where(f => f.Name.EndsWith("Operation", StringComparison.Ordinal))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .Concat(Constants(typeof(ToolNames)).Select(f => McpCodes.ToolCallPrefix + (string)f.GetRawConstantValue()!))
+            .Distinct();
+        foreach (var operation in operations)
+            data.Add(operation);
+        return data;
+    }
+
+    private static IEnumerable<FieldInfo> Constants(Type type) =>
+        type.GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.IsLiteral && f.FieldType == typeof(string));
+
+    [Theory]
+    [MemberData(nameof(Operations))]
+    public void EveryOperation_HasANameInTheResources(string operation)
+    {
+        var name = Strings.Find("Operation_" + operation);
+
+        name.Should().NotBeNullOrWhiteSpace($"operation '{operation}' needs an Operation_ resource entry");
     }
 
     [Theory]

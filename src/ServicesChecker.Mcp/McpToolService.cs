@@ -19,7 +19,8 @@ namespace ServicesChecker.Mcp;
 /// </summary>
 public sealed class McpToolService
 {
-    private const string ShuttingDown = "The server is shutting down; the call was not run.";
+    /// <summary>The configured names argument when there are none (as the UI shows a missing value).</summary>
+    private const string NoNames = "-";
 
     private readonly IMergedConfigurationService _configuration;
     private readonly IPackageFetchService _fetch;
@@ -92,7 +93,7 @@ public sealed class McpToolService
                 {
                     var match = Find(available, name);
                     if (match is null)
-                        return Outcome.Error(UnknownName("package source", "package sources", name, available));
+                        return Outcome.Error(McpCodes.UnknownSource, name, Names(available));
                     if (!resolved.Contains(match, StringComparer.OrdinalIgnoreCase))
                         resolved.Add(match);
                 }
@@ -128,7 +129,7 @@ public sealed class McpToolService
             var available = configuration.Deployments.Select(d => d.Item.Name).ToList();
             var deployment = Find(available, name);
             if (deployment is null)
-                return Outcome.Error(UnknownName("deployment", "deployments", name, available));
+                return Outcome.Error(McpCodes.UnknownDeployment, name, Names(available));
 
             var report = await operation(deployment);
             return new Outcome(new McpToolResult(ReportTextFormatter.Report(report), IsFailure(report.Status)), report.Status, [], []);
@@ -146,10 +147,7 @@ public sealed class McpToolService
             {
                 var isEndpoint = configuration.Services.Any(s =>
                     s.Item.Type == ServiceType.RestEndpoint && string.Equals(s.Item.Name, name, StringComparison.OrdinalIgnoreCase));
-                var error = isEndpoint
-                    ? $"\"{name}\" is a REST endpoint; only Windows services can be started or stopped. Available Windows services: {List(windowsServices)}."
-                    : UnknownName("Windows service", "Windows services", name, windowsServices);
-                return Outcome.Error(error);
+                return Outcome.Error(isEndpoint ? McpCodes.NotAWindowsService : McpCodes.UnknownService, name, Names(windowsServices));
             }
 
             // A deployment that stops this service must not run while the service is controlled from here.
@@ -162,7 +160,7 @@ public sealed class McpToolService
             {
                 var acquired = _locks.TryAcquire(scopes);
                 if (!acquired.Acquired)
-                    return Outcome.Error(ReportTextFormatter.Message(acquired.Error!), acquired.Error!);
+                    return Outcome.Error(acquired.Error!);
                 handle = acquired.Handle;
             }
 
@@ -206,7 +204,7 @@ public sealed class McpToolService
         Outcome outcome;
         if (call is null)
         {
-            outcome = Outcome.Error(ShuttingDown);
+            outcome = Outcome.Error(McpCodes.ShuttingDown);
         }
         else
         {
@@ -219,12 +217,12 @@ public sealed class McpToolService
             {
                 // A cancelled call is logged too; the cancellation itself goes back to the MCP library.
                 var cancelled = new OperationMessage(DeploymentCodes.Cancelled, []);
-                await LogCallAsync(tool, target, arguments, started, Outcome.Error(ReportTextFormatter.Message(cancelled), cancelled));
+                await LogCallAsync(tool, target, arguments, started, Outcome.Error(cancelled));
                 throw;
             }
             catch (Exception ex)
             {
-                outcome = Outcome.Error(ReportTextFormatter.Message(new OperationMessage(DeploymentCodes.UnexpectedError, ex.Message)));
+                outcome = Outcome.Error(DeploymentCodes.UnexpectedError, ex.Message);
             }
         }
 
@@ -279,10 +277,8 @@ public sealed class McpToolService
     private static string? Find(IEnumerable<string> names, string name) =>
         names.FirstOrDefault(n => string.Equals(n, name?.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    private static string UnknownName(string kind, string kindPlural, string name, IReadOnlyList<string> available) =>
-        $"Unknown {kind} \"{name}\": only names from the configuration are accepted. Available {kindPlural}: {List(available)}.";
-
-    private static string List(IReadOnlyList<string> names) => names.Count == 0 ? "none" : string.Join(", ", names);
+    /// <summary>The configured names as one argument; <see cref="NoNames"/> when there are none.</summary>
+    private static string Names(IReadOnlyList<string> names) => names.Count == 0 ? NoNames : string.Join(", ", names);
 
     private static string Flag(bool value) => value ? "true" : "false";
 
@@ -308,7 +304,10 @@ public sealed class McpToolService
         public static Outcome Done(string text, OperationStatus status = OperationStatus.Success) =>
             new(new McpToolResult(text, false), status, [], []);
 
-        public static Outcome Error(string text, OperationMessage? error = null) =>
-            new(new McpToolResult(text, true), OperationStatus.Failed, [], [error ?? new OperationMessage(McpCodes.ToolError, text)]);
+        /// <summary>A refused or failed call: the client gets the English text of the same message that is logged.</summary>
+        public static Outcome Error(OperationMessage error) =>
+            new(new McpToolResult(ReportTextFormatter.Message(error), true), OperationStatus.Failed, [], [error]);
+
+        public static Outcome Error(string code, params string[] arguments) => Error(new OperationMessage(code, arguments));
     }
 }

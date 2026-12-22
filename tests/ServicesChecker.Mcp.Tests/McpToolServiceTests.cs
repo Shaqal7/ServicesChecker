@@ -4,6 +4,7 @@ using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
 using ServicesChecker.Infrastructure.Operations;
+using ServicesChecker.Mcp.Formatting;
 using ServicesChecker.Mcp.Tests.TestSupport;
 
 namespace ServicesChecker.Mcp.Tests;
@@ -375,6 +376,44 @@ public class McpToolServiceTests : IDisposable
         entries[1].Status.Should().Be(OperationStatus.Failed);
         entries[1].Errors.Should().ContainSingle();
         entries[2].Status.Should().Be(OperationStatus.Success);
+    }
+
+    [Fact]
+    public async Task RefusedToolCalls_AreLoggedWithCodesAndNamesOnly()
+    {
+        _harness.Configuration
+            .WithDeployment("App A", "appA")
+            .WithSource("appA")
+            .WithService("AppA Service")
+            .WithService("http://localhost:5000/live", ServiceType.RestEndpoint);
+        _harness.Deployments.Setup(d => d.UpdateAsync("App A", false, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("broken"));
+        var service = _harness.CreateService();
+
+        await service.DeployAsync("App C", force: false, progress: null);
+        await service.FetchPackagesAsync(["other"], force: false, progress: null);
+        await service.StartServiceAsync("Spooler");
+        await service.StopServiceAsync("http://localhost:5000/live");
+        await service.UpdateAsync("App A", force: false, progress: null);
+        _harness.Tracker.BeginShutdown();
+        await service.RollbackAsync("App A", progress: null);
+
+        _harness.Recorded.Reports.Select(r => r.Errors.Single()).Should().Equal(
+            new OperationMessage(McpCodes.UnknownDeployment, "App C", "App A"),
+            new OperationMessage(McpCodes.UnknownSource, "other", "appA"),
+            new OperationMessage(McpCodes.UnknownService, "Spooler", "AppA Service"),
+            new OperationMessage(McpCodes.NotAWindowsService, "http://localhost:5000/live", "AppA Service"),
+            new OperationMessage(DeploymentCodes.UnexpectedError, "broken"),
+            new OperationMessage(McpCodes.ShuttingDown));
+    }
+
+    [Fact]
+    public async Task RefusedToolCall_NoNameConfigured_ListsNoneAsADash()
+    {
+        var result = await _harness.CreateService().DeployAsync("App C", force: false, progress: null);
+
+        _harness.Recorded.Reports.Single().Errors.Should().Equal(new OperationMessage(McpCodes.UnknownDeployment, "App C", "-"));
+        result.Text.Should().Be(ReportTextFormatter.Message(new OperationMessage(McpCodes.UnknownDeployment, "App C", "-")));
     }
 
     [Fact]

@@ -315,6 +315,45 @@
   <data name="Operation_update" xml:space="preserve">
     <value>Update</value>
   </data>
+  <data name="Operation_mcp:get_status" xml:space="preserve">
+    <value>MCP: get status</value>
+  </data>
+  <data name="Operation_mcp:start_service" xml:space="preserve">
+    <value>MCP: start service</value>
+  </data>
+  <data name="Operation_mcp:stop_service" xml:space="preserve">
+    <value>MCP: stop service</value>
+  </data>
+  <data name="Operation_mcp:fetch_packages" xml:space="preserve">
+    <value>MCP: fetch packages</value>
+  </data>
+  <data name="Operation_mcp:deploy" xml:space="preserve">
+    <value>MCP: deploy</value>
+  </data>
+  <data name="Operation_mcp:update" xml:space="preserve">
+    <value>MCP: update</value>
+  </data>
+  <data name="Operation_mcp:rollback" xml:space="preserve">
+    <value>MCP: roll back</value>
+  </data>
+  <data name="Step_mcpCall" xml:space="preserve">
+    <value>Call {0} {1}</value>
+  </data>
+  <data name="Message_mcpUnknownSource" xml:space="preserve">
+    <value>Unknown package source &quot;{0}&quot;: only names from the configuration are accepted. Available package sources: {1}.</value>
+  </data>
+  <data name="Message_mcpUnknownDeployment" xml:space="preserve">
+    <value>Unknown deployment &quot;{0}&quot;: only names from the configuration are accepted. Available deployments: {1}.</value>
+  </data>
+  <data name="Message_mcpUnknownService" xml:space="preserve">
+    <value>Unknown Windows service &quot;{0}&quot;: only names from the configuration are accepted. Available Windows services: {1}.</value>
+  </data>
+  <data name="Message_mcpNotAWindowsService" xml:space="preserve">
+    <value>&quot;{0}&quot; is a REST endpoint; only Windows services can be started or stopped. Available Windows services: {1}.</value>
+  </data>
+  <data name="Message_mcpShuttingDown" xml:space="preserve">
+    <value>The server is shutting down; the call was not run.</value>
+  </data>
   <data name="Step_validate" xml:space="preserve">
     <value>Validating</value>
   </data>
