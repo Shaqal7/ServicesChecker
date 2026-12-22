@@ -32,7 +32,8 @@ public sealed class ServicesCheckerTools(McpToolService service)
 
     [McpServerTool(Name = ToolNames.GetStatus, Title = "Get status", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Shows the merged configuration (team profile and local files) with live state: Windows services and REST "
-                 + "endpoints with their status, package sources with the fetched version, deployments with the deployed and "
+                 + "endpoints with their status, configured log files (name and path, not their content), package sources with "
+                 + "the fetched version, deployments with the deployed and "
                  + "fetched version and whether a newer package is fetched (read from the deploy state, without accessing the "
                  + "sources), the profile state and rejected configuration entries. Every item shows where it comes from.")]
     public async Task<CallToolResult> GetStatusAsync(CancellationToken cancellationToken = default) =>

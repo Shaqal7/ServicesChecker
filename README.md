@@ -269,7 +269,7 @@ The server has the rights of the client process that starts it: controlling Wind
 
 | Tool | Arguments | Does |
 |---|---|---|
-| `get_status` | - | services and endpoints with status, sources, deployments, profile state, rejected entries |
+| `get_status` | - | services and endpoints with status, log files (name and path, not their content), sources, deployments, profile state, rejected entries |
 | `start_service`, `stop_service` | `name` | controls a configured Windows service; refused while a deployment that stops it is busy |
 | `fetch_packages` | `names` (optional), `force` | fetches the listed or all sources |
 | `deploy`, `update` | `name`, `force` | deploys, or fetches and deploys |

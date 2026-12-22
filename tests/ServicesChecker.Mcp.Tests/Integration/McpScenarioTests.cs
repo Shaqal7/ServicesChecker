@@ -36,6 +36,7 @@ public class McpScenarioTests : IDisposable
     {
         var profile = WriteProfile("team.json", "Team");
         _app.WriteConfig("services.json", new[] { new { name = "Local Svc Missing", type = 0 } });
+        _app.WriteConfig("logfiles.json", new[] { new { filePath = _app.Folder("logs") + @"\local.log", fileName = "local.log" } });
         _app.WriteConfig("packages.json", new
         {
             packageSources = new[] { Source("Local Source") },
@@ -52,6 +53,8 @@ public class McpScenarioTests : IDisposable
         lines.Should().Contain(l => l.StartsWith("- Local Source [Local]"));
         lines.Should().Contain(l => l.StartsWith("- Team Deployment [Profile]"));
         lines.Should().Contain(l => l.StartsWith("- Local Deployment [Local]"));
+        lines.Should().Contain(l => l.StartsWith("- Team.log [Profile]: ") && l.Contains("Team.log"));
+        lines.Should().Contain(l => l.StartsWith("- local.log [Local]: "));
     }
 
     [Fact]
@@ -249,6 +252,7 @@ public class McpScenarioTests : IDisposable
         {
             schemaVersion = 1,
             services = new[] { new { name = prefix + " Svc Missing" } },
+            logFiles = new[] { new { filePath = Path.Combine(_app.Folder("logs"), prefix + ".log") } },
             packageSources = new[] { Source(prefix + " Source") },
             deployments = new[] { Deployment(prefix + " Deployment", prefix + " Source") }
         }));

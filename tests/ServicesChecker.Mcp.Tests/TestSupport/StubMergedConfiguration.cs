@@ -8,6 +8,7 @@ namespace ServicesChecker.Mcp.Tests.TestSupport;
 internal sealed class StubMergedConfiguration : IMergedConfigurationService
 {
     public List<ConfigItem<ServiceInfo>> Services { get; } = [];
+    public List<ConfigItem<LogFileInfo>> LogFiles { get; } = [];
     public List<ConfigItem<PackageSource>> PackageSources { get; } = [];
     public List<ConfigItem<Deployment>> Deployments { get; } = [];
     public List<ConfigProblem> Problems { get; } = [];
@@ -18,6 +19,12 @@ internal sealed class StubMergedConfiguration : IMergedConfigurationService
     public StubMergedConfiguration WithService(string name, ServiceType type = ServiceType.WindowsService, ItemOrigin origin = ItemOrigin.Local)
     {
         Services.Add(new ConfigItem<ServiceInfo>(new ServiceInfo { Name = name, Type = type }, origin));
+        return this;
+    }
+
+    public StubMergedConfiguration WithLogFile(string name, string path, ItemOrigin origin = ItemOrigin.Local)
+    {
+        LogFiles.Add(new ConfigItem<LogFileInfo>(new LogFileInfo { FileName = name, FilePath = path }, origin));
         return this;
     }
 
@@ -41,6 +48,7 @@ internal sealed class StubMergedConfiguration : IMergedConfigurationService
         return Task.FromResult(new MergedConfiguration
         {
             Services = [.. Services],
+            LogFiles = [.. LogFiles],
             PackageSources = [.. PackageSources],
             Deployments = [.. Deployments],
             Problems = [.. Problems],

@@ -8,8 +8,9 @@ namespace ServicesChecker.Mcp.Formatting;
 
 /// <summary>
 /// The English text of <c>get_status</c>: profile state, working folder, services and endpoints with their live
-/// status, package sources and deployments with the versions from the deploy state (no access to the sources),
-/// and rejected configuration entries. Each item shows where it comes from.
+/// status, log files (name and path only, never their content), package sources and deployments with the versions
+/// from the deploy state (no access to the sources), and rejected configuration entries. Each item shows where it
+/// comes from.
 /// </summary>
 internal static class StatusText
 {
@@ -31,15 +32,19 @@ internal static class StatusText
             ? $"Working folder: {root}"
             : ReportTextFormatter.Text("PackagesRootMissing"));
 
-        if (configuration.Services.Count == 0 && configuration.PackageSources.Count == 0 && configuration.Deployments.Count == 0)
+        if (configuration.Services.Count == 0 && configuration.LogFiles.Count == 0
+            && configuration.PackageSources.Count == 0 && configuration.Deployments.Count == 0)
         {
-            text.AppendLine("Nothing is configured: no services, package sources or deployments. "
+            text.AppendLine("Nothing is configured: no services, log files, package sources or deployments. "
                             + "Set a profile path or add configuration files next to ServicesChecker.exe.");
         }
 
         var statuses = await serviceStatuses;
         AppendSection(text, "Services", configuration.Services.Select((s, i) =>
             $"{s.Item.Name} [{Origin(s.Origin)}]: {statuses[i]} ({(s.Item.Type == ServiceType.RestEndpoint ? "REST endpoint" : "Windows service")})"));
+
+        AppendSection(text, "Log files", configuration.LogFiles.Select(l =>
+            $"{LogName(l.Item)} [{Origin(l.Origin)}]: {l.Item.FilePath}"));
 
         var sources = await fetched;
         AppendSection(text, "Package sources", configuration.PackageSources.Select((s, i) =>
@@ -83,6 +88,10 @@ internal static class StatusText
         };
         return "Profile: " + line;
     }
+
+    /// <summary>The configured name of a log file; the file name of its path when the entry has none.</summary>
+    private static string LogName(LogFileInfo log) =>
+        string.IsNullOrWhiteSpace(log.FileName) ? Path.GetFileName(log.FilePath) : log.FileName;
 
     private static string SourceState(FetchedPackageInfo? info)
     {

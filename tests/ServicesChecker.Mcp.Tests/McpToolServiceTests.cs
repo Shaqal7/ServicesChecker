@@ -60,6 +60,31 @@ public class McpToolServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task S1_GetStatus_ListsLogFilesWithPathAndOriginWithoutReadingThem()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".log");
+        File.WriteAllText(path, "secret content of the log");
+        try
+        {
+            _harness.Configuration
+                .WithLogFile("app.log", path, ItemOrigin.Profile)
+                .WithLogFile("other.log", @"D:\Apps\AppA\other.log", ItemOrigin.LocalOverride);
+
+            var result = await _harness.CreateService().GetStatusAsync();
+
+            var lines = result.Text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+            lines.Should().Contain("Log files (2):");
+            lines.Should().Contain($"- app.log [Profile]: {path}");
+            lines.Should().Contain(@"- other.log [Local (overrides profile)]: D:\Apps\AppA\other.log");
+            result.Text.Should().NotContain("secret content").And.NotContain("Nothing is configured");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task S29_GetStatus_WithoutAnyConfiguration_ReturnsEmptyListsAndMessage()
     {
         var result = await _harness.CreateService().GetStatusAsync();
@@ -67,6 +92,7 @@ public class McpToolServiceTests : IDisposable
         result.IsError.Should().BeFalse();
         result.Text.Should().Contain("No profile configured.");
         result.Text.Should().Contain("Services: none");
+        result.Text.Should().Contain("Log files: none");
         result.Text.Should().Contain("Package sources: none");
         result.Text.Should().Contain("Deployments: none");
         result.Text.Should().Contain("Nothing is configured");
