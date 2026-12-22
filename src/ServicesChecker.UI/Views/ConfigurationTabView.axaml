@@ -11,236 +11,243 @@
         <converters:StatusToColorConverter x:Key="StatusToColorConverter"/>
     </UserControl.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*">
-        <!-- Error Message -->
-        <Border Grid.Row="0"
-                Background="#FFEFEF"
-                BorderBrush="#EF4444"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="12"
-                Margin="0,0,0,12"
-                IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="⚠"
-                               FontSize="16"
-                               Foreground="#EF4444"
-                               VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding ErrorMessage}"
-                               Foreground="#DC2626"
-                               TextWrapping="Wrap"
-                               VerticalAlignment="Center"/>
-                </StackPanel>
-                <Button Grid.Column="1"
-                        Command="{Binding DismissErrorCommand}"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Padding="4"
-                        VerticalAlignment="Center"
-                        ToolTip.Tip="Close">
-                    <TextBlock Text="✕"
+    <Grid>
+        <ScrollViewer>
+        <Grid RowDefinitions="Auto,Auto,Auto,*">
+            <!-- Error Message -->
+            <Border Grid.Row="0"
+                    Background="#FFEFEF"
+                    BorderBrush="#EF4444"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12"
+                    Margin="0,0,0,12"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="⚠"
+                                   FontSize="16"
+                                   Foreground="#EF4444"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Foreground="#DC2626"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Command="{Binding DismissErrorCommand}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="4"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Close">
+                        <TextBlock Text="✕"
+                                   FontSize="14"
+                                   Foreground="#DC2626"
+                                   FontWeight="Bold"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Team profile and settings -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16"
+                    Margin="0,0,0,16">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{x:Static res:Strings.ConfigProfileHeader}"
                                FontSize="14"
-                               Foreground="#DC2626"
-                               FontWeight="Bold"/>
-                </Button>
-            </Grid>
-        </Border>
+                               FontWeight="SemiBold"/>
 
-        <!-- Team profile and settings -->
-        <Border Grid.Row="1"
-                Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16"
-                Margin="0,0,0,16">
-            <StackPanel Spacing="8">
-                <TextBlock Text="{x:Static res:Strings.ConfigProfileHeader}"
-                           FontSize="14"
-                           FontWeight="SemiBold"/>
-
-                <TextBlock Text="{x:Static res:Strings.ConfigProfilePathLabel}"
-                           FontSize="12"
-                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                <TextBox x:Name="ProfilePathBox"
-                         Text="{Binding ProfilePathInput}"
-                         IsEnabled="{Binding IsProfilePathEditable}"/>
-                <TextBlock Text="{Binding ProfilePathNote}"
-                           FontSize="12"
-                           TextWrapping="Wrap"
-                           Foreground="{StaticResource WarningBrush}"
-                           IsVisible="{Binding ProfilePathNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                <TextBlock Text="{Binding ProfileStatusText}"
-                           FontSize="12"
-                           TextWrapping="Wrap"/>
-
-                <TextBlock Text="{x:Static res:Strings.ConfigPackagesRootLabel}"
-                           FontSize="12"
-                           Margin="0,4,0,0"
-                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                <TextBox Text="{Binding PackagesRootInput}"/>
-
-                <TextBlock Text="{x:Static res:Strings.ConfigDockerModeLabel}"
-                           FontSize="12"
-                           Margin="0,4,0,0"
-                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                <ComboBox ItemsSource="{Binding DockerModeOptions}"
-                          SelectedItem="{Binding SelectedDockerModeOption}"
-                          Width="300"/>
-
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-                    <Button Content="{x:Static res:Strings.ConfigSaveSettings}"
-                            Command="{Binding SaveSettingsCommand}"
-                            Background="{StaticResource AccentBrush}"
-                            Foreground="White"/>
-                    <Button Content="{x:Static res:Strings.ConfigRefreshProfile}"
-                            Command="{Binding RefreshProfileCommand}"/>
-                    <TextBlock Text="{Binding SettingsInfo}"
-                               VerticalAlignment="Center"
-                               Foreground="#10B981"
-                               IsVisible="{Binding SettingsInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                </StackPanel>
-
-                <StackPanel Spacing="4"
-                            IsVisible="{Binding ConfigurationProblems.Count}">
-                    <TextBlock Text="{x:Static res:Strings.ConfigProblemsHeader}"
-                               FontWeight="SemiBold"
-                               Foreground="{StaticResource WarningBrush}"/>
-                    <ItemsControl ItemsSource="{Binding ConfigurationProblems}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <TextBlock Text="{Binding}"
-                                           FontSize="12"
-                                           TextWrapping="Wrap"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </StackPanel>
-        </Border>
-
-        <!-- Header -->
-        <Border Grid.Row="2"
-                Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16"
-                Margin="0,0,0,16">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel>
-                    <TextBlock Text="Log Files Management"
-                               FontSize="14"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,4"/>
-                    <TextBlock Text="Track log files and manage disk space"
+                    <TextBlock Text="{x:Static res:Strings.ConfigProfilePathLabel}"
                                FontSize="12"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    <TextBox x:Name="ProfilePathBox"
+                             Text="{Binding ProfilePathInput}"
+                             IsEnabled="{Binding IsProfilePathEditable}"/>
+                    <TextBlock Text="{Binding ProfilePathNote}"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Foreground="{StaticResource WarningBrush}"
+                               IsVisible="{Binding ProfilePathNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBlock Text="{Binding ProfileStatusText}"
+                               FontSize="12"
+                               TextWrapping="Wrap"/>
+
+                    <TextBlock Text="{x:Static res:Strings.ConfigPackagesRootLabel}"
+                               FontSize="12"
+                               Margin="0,4,0,0"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    <TextBox Text="{Binding PackagesRootInput}"/>
+
+                    <TextBlock Text="{x:Static res:Strings.ConfigDockerModeLabel}"
+                               FontSize="12"
+                               Margin="0,4,0,0"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    <ComboBox ItemsSource="{Binding DockerModeOptions}"
+                              SelectedItem="{Binding SelectedDockerModeOption}"
+                              Width="300"/>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                        <Button Content="{x:Static res:Strings.ConfigSaveSettings}"
+                                Command="{Binding SaveSettingsCommand}"
+                                Background="{StaticResource AccentBrush}"
+                                Foreground="White"/>
+                        <Button Content="{x:Static res:Strings.ConfigRefreshProfile}"
+                                Command="{Binding RefreshProfileCommand}"/>
+                        <TextBlock Text="{Binding SettingsInfo}"
+                                   VerticalAlignment="Center"
+                                   Foreground="#10B981"
+                                   IsVisible="{Binding SettingsInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    </StackPanel>
+
+                    <StackPanel Spacing="4"
+                                IsVisible="{Binding ConfigurationProblems.Count}">
+                        <TextBlock Text="{x:Static res:Strings.ConfigProblemsHeader}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource WarningBrush}"/>
+                        <ItemsControl ItemsSource="{Binding ConfigurationProblems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{Binding}"
+                                               FontSize="12"
+                                               TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </StackPanel>
+            </Border>
 
-                <StackPanel Grid.Column="1"
-                            Orientation="Horizontal"
-                            Spacing="8">
-                    <Button Content="Browse..."
-                            x:Name="BrowseButton"/>
-                    <Button Content="Delete From Disk"
-                            Command="{Binding DeleteFromDiskCommand}"
-                            CommandParameter="{Binding SelectedLogFile}"
-                            IsEnabled="{Binding SelectedLogFile.Exists, FallbackValue=False}"/>
-                    <Button Content="Delete All From Disk"
-                            Command="{Binding DeleteAllFromDiskCommand}"
-                            IsEnabled="{Binding LogFiles.Count}"/>
-                    <Button Content="Refresh"
-                            Command="{Binding RefreshCommand}"/>
+            <!-- Header -->
+            <Border Grid.Row="2"
+                    Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16"
+                    Margin="0,0,0,16">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Text="Log Files Management"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,4"/>
+                        <TextBlock Text="Track log files and manage disk space"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                        <Button Content="Browse..."
+                                x:Name="BrowseButton"/>
+                        <Button Content="Delete From Disk"
+                                Command="{Binding DeleteFromDiskCommand}"
+                                CommandParameter="{Binding SelectedLogFile}"
+                                IsEnabled="{Binding SelectedLogFile.Exists, FallbackValue=False}"/>
+                        <Button Content="Delete All From Disk"
+                                Command="{Binding DeleteAllFromDiskCommand}"
+                                IsEnabled="{Binding LogFiles.Count}"/>
+                        <Button Content="Refresh"
+                                Command="{Binding RefreshCommand}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Log Files DataGrid -->
+            <DataGrid Grid.Row="3"
+                      MinHeight="180"
+                      MaxHeight="420"
+                      VerticalAlignment="Top"
+                      ItemsSource="{Binding LogFiles}"
+                      SelectedItem="{Binding SelectedLogFile}"
+                      AutoGenerateColumns="False"
+                      CanUserReorderColumns="True"
+                      CanUserResizeColumns="True"
+                      CanUserSortColumns="True"
+                      GridLinesVisibility="Horizontal"
+                      IsReadOnly="True"
+                      SelectionMode="Single">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="" Width="40">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate DataType="vm:LogFileItemViewModel">
+                                <controls:StatusIndicator Size="10"
+                                                          StatusColor="{Binding StatusColor, Converter={StaticResource StatusToColorConverter}}"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTextColumn Header="File Name"
+                                        Binding="{Binding FileName}"
+                                        Width="*"/>
+
+                    <DataGridTextColumn Header="Size"
+                                        Binding="{Binding FileSizeFormatted}"
+                                        Width="100"/>
+
+                    <DataGridTextColumn Header="{x:Static res:Strings.OriginColumnHeader}"
+                                        Binding="{Binding OriginText}"
+                                        Width="195"/>
+
+                    <DataGridTextColumn Header="Path"
+                                        Binding="{Binding FilePath}"
+                                        Width="300"/>
+                </DataGrid.Columns>
+
+                <DataGrid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Delete From Disk"
+                                  Command="{Binding $parent[DataGrid].((vm:ConfigurationTabViewModel)DataContext).DeleteFromDiskCommand}"
+                                  CommandParameter="{Binding $parent[DataGrid].SelectedItem}"/>
+                        <MenuItem Header="Remove from List"
+                                  Command="{Binding $parent[DataGrid].((vm:ConfigurationTabViewModel)DataContext).RemoveLogFileCommand}"
+                                  CommandParameter="{Binding $parent[DataGrid].SelectedItem}"/>
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+            </DataGrid>
+
+            <!-- Empty State -->
+            <Border Grid.Row="3"
+                    IsVisible="{Binding !LogFiles.Count}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="12" HorizontalAlignment="Center">
+                    <PathIcon Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20M12,19L8,15H10.5V12H13.5V15H16L12,19Z"
+                              Width="48" Height="48"
+                              Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    <TextBlock Text="No log files tracked"
+                               FontSize="16"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    <TextBlock Text="Click 'Browse...' to add log files to track"
+                               FontSize="12"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                               HorizontalAlignment="Center"/>
                 </StackPanel>
-            </Grid>
-        </Border>
+            </Border>
 
-        <!-- Log Files DataGrid -->
-        <DataGrid Grid.Row="3"
-                  ItemsSource="{Binding LogFiles}"
-                  SelectedItem="{Binding SelectedLogFile}"
-                  AutoGenerateColumns="False"
-                  CanUserReorderColumns="True"
-                  CanUserResizeColumns="True"
-                  CanUserSortColumns="True"
-                  GridLinesVisibility="Horizontal"
-                  IsReadOnly="True"
-                  SelectionMode="Single">
-            <DataGrid.Columns>
-                <DataGridTemplateColumn Header="" Width="40">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate DataType="vm:LogFileItemViewModel">
-                            <controls:StatusIndicator Size="10"
-                                                      StatusColor="{Binding StatusColor, Converter={StaticResource StatusToColorConverter}}"/>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-
-                <DataGridTextColumn Header="File Name"
-                                    Binding="{Binding FileName}"
-                                    Width="*"/>
-
-                <DataGridTextColumn Header="Size"
-                                    Binding="{Binding FileSizeFormatted}"
-                                    Width="100"/>
-
-                <DataGridTextColumn Header="{x:Static res:Strings.OriginColumnHeader}"
-                                    Binding="{Binding OriginText}"
-                                    Width="150"/>
-
-                <DataGridTextColumn Header="Path"
-                                    Binding="{Binding FilePath}"
-                                    Width="300"/>
-            </DataGrid.Columns>
-
-            <DataGrid.ContextMenu>
-                <ContextMenu>
-                    <MenuItem Header="Delete From Disk"
-                              Command="{Binding $parent[DataGrid].((vm:ConfigurationTabViewModel)DataContext).DeleteFromDiskCommand}"
-                              CommandParameter="{Binding $parent[DataGrid].SelectedItem}"/>
-                    <MenuItem Header="Remove from List"
-                              Command="{Binding $parent[DataGrid].((vm:ConfigurationTabViewModel)DataContext).RemoveLogFileCommand}"
-                              CommandParameter="{Binding $parent[DataGrid].SelectedItem}"/>
-                </ContextMenu>
-            </DataGrid.ContextMenu>
-        </DataGrid>
-
-        <!-- Empty State -->
-        <Border Grid.Row="3"
-                IsVisible="{Binding !LogFiles.Count}"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center">
-            <StackPanel Spacing="12" HorizontalAlignment="Center">
-                <PathIcon Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20M12,19L8,15H10.5V12H13.5V15H16L12,19Z"
-                          Width="48" Height="48"
-                          Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                <TextBlock Text="No log files tracked"
-                           FontSize="16"
+            <!-- Loading Overlay -->
+            <Border Grid.Row="3"
+                    Background="#80000000"
+                    IsVisible="{Binding IsBusy}">
+                <TextBlock Text="Loading..."
+                           Foreground="White"
+                           FontSize="18"
                            HorizontalAlignment="Center"
-                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                <TextBlock Text="Click 'Browse...' to add log files to track"
-                           FontSize="12"
-                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                           HorizontalAlignment="Center"/>
-            </StackPanel>
-        </Border>
+                           VerticalAlignment="Center"/>
+            </Border>
 
-        <!-- Loading Overlay -->
-        <Border Grid.Row="3"
-                Background="#80000000"
-                IsVisible="{Binding IsBusy}">
-            <TextBlock Text="Loading..."
-                       Foreground="White"
-                       FontSize="18"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"/>
-        </Border>
+        </Grid>
+        </ScrollViewer>
 
         <!-- Confirmation before files are deleted; it covers the tab. -->
         <Border x:Name="DeletionConfirmationOverlay"
-                Grid.RowSpan="4"
                 Background="#80000000"
                 IsVisible="{Binding DeletionConfirmation, Converter={x:Static ObjectConverters.IsNotNull}}">
             <Border Background="{DynamicResource SystemControlBackgroundAltHighBrush}"

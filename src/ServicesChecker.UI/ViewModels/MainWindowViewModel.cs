@@ -54,6 +54,13 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string? _updateStatusMessage;
 
+    /// <summary>
+    /// Why the last requested update did not start; shown in the window until the next attempt. Kept apart from
+    /// <see cref="UpdateStatusMessage"/>, which the periodic update check overwrites.
+    /// </summary>
+    [ObservableProperty]
+    private string? _updateBlockedMessage;
+
     /// <summary>The window was asked to close during an operation and the user has not answered yet.</summary>
     [ObservableProperty]
     private bool _isCloseQuestionVisible;
@@ -231,6 +238,7 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             IsDownloadingUpdate = true;
             IsUpdateAvailable = false;
+            UpdateBlockedMessage = null;
             UpdateStatusMessage = "Downloading update...";
 
             var progress = new Progress<double>(p => DownloadProgress = p);
@@ -241,7 +249,7 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 IsDownloadingUpdate = false;
                 IsUpdateAvailable = true;
-                UpdateStatusMessage = Strings.UpdateBlockedByOperation;
+                UpdateStatusMessage = UpdateBlockedMessage = Strings.UpdateBlockedByOperation;
                 return;
             }
 
@@ -251,7 +259,7 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 IsDownloadingUpdate = false;
                 IsUpdateAvailable = true;
-                UpdateStatusMessage = string.Format(
+                UpdateStatusMessage = UpdateBlockedMessage = string.Format(
                     CultureInfo.CurrentCulture,
                     Strings.UpdateBlockedByProcesses,
                     string.Join(", ", result.BlockingProcessIds));

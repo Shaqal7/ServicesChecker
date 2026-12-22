@@ -178,6 +178,11 @@ public class MainWindowViewModelTests
 
         // Assert
         viewModel.UpdateStatusMessage.Should().Contain("1234").And.Contain("4321");
+        viewModel.UpdateBlockedMessage.Should().Be(viewModel.UpdateStatusMessage, "the window shows it, not only a tooltip");
+
+        // The periodic check announces the version again; the reason stays on screen.
+        await viewModel.CheckForUpdateCommand.ExecuteAsync(null);
+        viewModel.UpdateBlockedMessage.Should().Contain("1234");
         viewModel.IsDownloadingUpdate.Should().BeFalse();
         viewModel.IsUpdateAvailable.Should().BeTrue();
     }
