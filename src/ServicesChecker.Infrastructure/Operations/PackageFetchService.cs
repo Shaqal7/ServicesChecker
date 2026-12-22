@@ -827,73 +827,12 @@ public sealed partial class PackageFetchService : IPackageFetchService
 
     // ---- report building ------------------------------------------------------------------------
 
-    /// <summary>The report of one run with its open step, progress reporting and the picked package.</summary>
-    private sealed class FetchRun
+    /// <summary>The run of a fetch, which also carries what was picked.</summary>
+    private sealed class FetchRun(string sourceName, IProgress<OperationProgress>? progress, TimeProvider timeProvider)
+        : OperationRun(PackageFetchCodes.Operation, sourceName, progress, timeProvider)
     {
-        private readonly IProgress<OperationProgress>? _progress;
-        private readonly TimeProvider _timeProvider;
-        private string? _stepCode;
-        private IReadOnlyList<string> _stepArguments = [];
-        private DateTimeOffset _stepStartedAt;
-
-        public FetchRun(string sourceName, IProgress<OperationProgress>? progress, TimeProvider timeProvider)
-        {
-            _progress = progress;
-            _timeProvider = timeProvider;
-            Report = new OperationReport
-            {
-                Operation = PackageFetchCodes.Operation,
-                Target = sourceName,
-                StartedAt = timeProvider.GetLocalNow()
-            };
-        }
-
-        public OperationReport Report { get; }
         public string? Identity { get; set; }
         public string? Version { get; set; }
         public string? TargetPath { get; set; }
-
-        public void SetTarget(string sourceName) => Report.Target = sourceName;
-
-        public void Begin(string code, params string[] arguments)
-        {
-            Finish(StepResult.Success);
-            _stepCode = code;
-            _stepArguments = arguments;
-            _stepStartedAt = _timeProvider.GetLocalNow();
-            Progress(code, arguments);
-        }
-
-        /// <summary>Closes the open step, optionally replacing its arguments with what the step found.</summary>
-        public void Finish(StepResult result, params string[] arguments)
-        {
-            if (_stepCode is null)
-                return;
-            var now = _timeProvider.GetLocalNow();
-            Report.Steps.Add(new OperationStep(
-                _stepCode, arguments.Length > 0 ? arguments : _stepArguments, _stepStartedAt, now - _stepStartedAt, result));
-            _stepCode = null;
-        }
-
-        public void Progress(string code, params string[] arguments) =>
-            _progress?.Report(new OperationProgress(Report.Target, code, arguments));
-
-        public void Fail(string code, params string[] arguments) => Fail(new OperationMessage(code, arguments));
-
-        public void Fail(OperationMessage error)
-        {
-            Finish(StepResult.Failed);
-            Report.Errors.Add(error);
-            Report.Status = OperationStatus.Failed;
-        }
-
-        public void AddWarnings(IEnumerable<OperationMessage> warnings)
-        {
-            foreach (var warning in warnings)
-            {
-                if (!Report.Warnings.Contains(warning))
-                    Report.Warnings.Add(warning);
-            }
-        }
     }
 }

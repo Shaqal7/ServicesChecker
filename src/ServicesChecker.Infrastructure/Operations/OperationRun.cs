@@ -3,8 +3,8 @@ using ServicesChecker.Domain.Enums;
 
 namespace ServicesChecker.Infrastructure.Operations;
 
-/// <summary>The report of one deployment operation with its open step and progress reporting.</summary>
-internal sealed class OperationRun
+/// <summary>The report of one deployment or fetch operation with its open step and progress reporting.</summary>
+internal class OperationRun
 {
     private readonly IProgress<OperationProgress>? _progress;
     private readonly TimeProvider _timeProvider;
