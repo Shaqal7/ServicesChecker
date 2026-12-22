@@ -67,7 +67,8 @@ internal sealed class RawMcpSession : IDisposable
         }
     }
 
-    public static RawMcpSession Start(string executable, string workingDirectory)
+    public static RawMcpSession Start(
+        string executable, string workingDirectory, IReadOnlyDictionary<string, string>? environment = null)
     {
         var info = new ProcessStartInfo(executable)
         {
@@ -82,6 +83,8 @@ internal sealed class RawMcpSession : IDisposable
         };
         // The profile path of the machine running the tests must not leak into the test configuration.
         info.Environment.Remove("SERVICESCHECKER_PROFILE");
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+            info.Environment[name] = value;
         return new RawMcpSession(Process.Start(info) ?? throw new InvalidOperationException("ServicesChecker.exe did not start"));
     }
 

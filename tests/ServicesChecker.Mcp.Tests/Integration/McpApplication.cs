@@ -47,7 +47,8 @@ internal sealed class McpApplication : IDisposable
     public void WriteConfig(string fileName, object content) =>
         File.WriteAllText(Path.Combine(AppDirectory, fileName), JsonSerializer.Serialize(content, ConfigJson));
 
-    public RawMcpSession StartSession() => RawMcpSession.Start(ExecutablePath, Root.Path);
+    public RawMcpSession StartSession(IReadOnlyDictionary<string, string>? environment = null) =>
+        RawMcpSession.Start(ExecutablePath, Root.Path, environment);
 
     public void Dispose() => Root.Dispose();
 
