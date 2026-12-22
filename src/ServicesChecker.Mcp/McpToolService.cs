@@ -112,7 +112,7 @@ public sealed class McpToolService
 
     public Task<McpToolResult> DeployAsync(string name, bool force, IProgress<OperationProgress>? progress) =>
         RunDeploymentAsync(ToolNames.Deploy, name, [$"name={name}", $"force={Flag(force)}"],
-            deployment => _deployments.DeployAsync(deployment, force, progress, CancellationToken.None));
+            deployment => _deployments.DeployAsync(deployment, force, progress: progress, cancellationToken: CancellationToken.None));
 
     public Task<McpToolResult> UpdateAsync(string name, bool force, IProgress<OperationProgress>? progress) =>
         RunDeploymentAsync(ToolNames.Update, name, [$"name={name}", $"force={Flag(force)}"],

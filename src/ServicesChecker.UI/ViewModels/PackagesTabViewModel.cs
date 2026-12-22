@@ -138,7 +138,7 @@ public partial class PackagesTabViewModel : ViewModelBase
 
         // A confirmation never stays on screen after what it lists has changed.
         if (Confirmation is { } pending
-            && (!Deployments.Contains(pending.Item) || pending.Fingerprint != pending.Item.Fingerprint))
+            && (!Deployments.Contains(pending.Item) || !pending.IsCurrent))
         {
             Confirmation = null;
         }
@@ -261,7 +261,7 @@ public partial class PackagesTabViewModel : ViewModelBase
                 confirmed.Action switch
                 {
                     DeploymentAction.Update => await _deploymentService.UpdateAsync(name, confirmed.Force, progress, cancellationToken),
-                    DeploymentAction.Deploy => await _deploymentService.DeployAsync(name, confirmed.Force, progress, cancellationToken),
+                    DeploymentAction.Deploy => await _deploymentService.DeployAsync(name, confirmed.Force, confirmed.Package, progress, cancellationToken),
                     _ => await _deploymentService.RollbackAsync(name, progress, cancellationToken)
                 }
             ];

@@ -17,9 +17,14 @@ public interface IDeploymentService
     /// Deploys the fetched package of the deployment's source under the <c>deployment:</c> and <c>source:</c> locks.
     /// </summary>
     /// <param name="force">Deploy even when the fetched package is the one deployed last.</param>
+    /// <param name="expectedPackage">
+    /// Identity of the fetched package the caller confirmed (empty when nothing was fetched); checked under the
+    /// locks, and the deployment fails before any change when the fetched package is another one. Null: no check.
+    /// </param>
     Task<OperationReport> DeployAsync(
         string deploymentName,
         bool force = false,
+        string? expectedPackage = null,
         IProgress<OperationProgress>? progress = null,
         CancellationToken cancellationToken = default);
 

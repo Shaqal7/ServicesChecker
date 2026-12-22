@@ -64,11 +64,12 @@ public sealed class DeploymentService : IDeploymentService
     }
 
     public Task<OperationReport> DeployAsync(
-        string deploymentName, bool force = false, IProgress<OperationProgress>? progress = null, CancellationToken cancellationToken = default)
+        string deploymentName, bool force = false, string? expectedPackage = null,
+        IProgress<OperationProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(deploymentName);
         return Task.Run(() => RunAsync(DeploymentCodes.DeployOperation, deploymentName, progress,
-            run => DeployAsync(run, deploymentName, force, cancellationToken), cancellationToken));
+            run => DeployAsync(run, deploymentName, force, expectedPackage, cancellationToken), cancellationToken));
     }
 
     public Task<OperationReport> RollbackAsync(
@@ -133,7 +134,7 @@ public sealed class DeploymentService : IDeploymentService
 
     // ---- operations -----------------------------------------------------------------------------------------
 
-    private async Task DeployAsync(OperationRun run, string name, bool force, CancellationToken cancellationToken)
+    private async Task DeployAsync(OperationRun run, string name, bool force, string? expectedPackage, CancellationToken cancellationToken)
     {
         var configuration = await _configuration.GetAsync(cancellationToken: cancellationToken);
         var target = Resolve(run, configuration, name, requireSource: true);
@@ -143,7 +144,7 @@ public sealed class DeploymentService : IDeploymentService
         using var held = Acquire(run, OperationScope.Deployment(target.Deployment.Name), OperationScope.Source(target.Source!.Name));
         if (held is null)
             return;
-        await DeployLockedAsync(run, target, force, cancellationToken);
+        await DeployLockedAsync(run, target, force, cancellationToken, expectedPackage);
     }
 
     private async Task UpdateAsync(
@@ -234,7 +235,8 @@ public sealed class DeploymentService : IDeploymentService
         await VerifyEndpointsAsync(run, deployment);
     }
 
-    private async Task DeployLockedAsync(OperationRun run, DeploymentTarget target, bool force, CancellationToken cancellationToken)
+    private async Task DeployLockedAsync(
+        OperationRun run, DeploymentTarget target, bool force, CancellationToken cancellationToken, string? expectedPackage = null)
     {
         var deployment = target.Deployment;
 
@@ -254,6 +256,9 @@ public sealed class DeploymentService : IDeploymentService
         read.Deployments.TryGetValue(deployment.Name, out var state);
         if (state?.Backups.LastOrDefault()?.Status == BackupStatus.Pending)
             errors.Add(new OperationMessage(DeploymentCodes.UnfinishedDeployment, deployment.Name));
+        read.Sources.TryGetValue(target.Source!.Name, out var fetched);
+        if (expectedPackage is not null && (fetched?.Identity ?? string.Empty) != expectedPackage)
+            errors.Add(new OperationMessage(DeploymentCodes.PackageChanged, target.Source.Name));
         if (errors.Count > 0)
         {
             run.Fail(errors);
@@ -262,7 +267,6 @@ public sealed class DeploymentService : IDeploymentService
 
         // (3) the same package as the last successful deployment, still installed by a successful run; no identity
         // on either side means different.
-        read.Sources.TryGetValue(target.Source!.Name, out var fetched);
         var identity = fetched?.Identity;
         var version = fetched?.Version;
         if (!force && IsDeployed(identity, state))

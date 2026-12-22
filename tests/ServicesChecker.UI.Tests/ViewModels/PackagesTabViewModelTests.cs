@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentAssertions;
 using Moq;
 using ServicesChecker.Domain.Entities;
@@ -260,6 +261,70 @@ public class PackagesTabViewModelTests
     }
 
     [Fact]
+    public async Task Confirmation_ForDeploy_ShowsTheFetchedPackageThatWillBeDeployed()
+    {
+        var tab = await ConfirmableTabAsync();
+        _harness.Infos["App A"] = PackagesTabHarness.Info("App A", fetched: "2.7.1");
+        await tab.RefreshCommand.ExecuteAsync(null);
+
+        await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
+
+        tab.Confirmation!.SourceText.Should().Be(string.Format(
+            CultureInfo.CurrentCulture, Strings.PackagesConfirmFetchedPackage, "2.7.1", @"\\server\builds\App A"));
+    }
+
+    [Fact]
+    public async Task Confirmation_ForUpdate_ShowsTheSourceItFetchesFrom()
+    {
+        var tab = await ConfirmableTabAsync();
+
+        await tab.Deployments.Single().UpdateCommand.ExecuteAsync(null);
+
+        tab.Confirmation!.SourceText.Should().Be(string.Format(
+            CultureInfo.CurrentCulture, Strings.PackagesConfirmSource, @"\\server\builds\App A"));
+    }
+
+    [Fact]
+    public async Task Deploy_Confirmed_PassesTheFetchedPackageItShowed()
+    {
+        var tab = await ConfirmableTabAsync();
+        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PackagesTabHarness.Report(DeploymentCodes.DeployOperation, "App A"));
+        await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
+
+        // Fetched again (for example by the MCP server) after the confirmation was shown, without a reload.
+        _harness.Infos["App A"] = PackagesTabHarness.Info("App A", fetched: "1.2");
+        await tab.ConfirmCommand.ExecuteAsync(null);
+
+        _harness.Deployments.Verify(x => x.DeployAsync("App A", false, "1.1", It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Deploy_Confirmed_NothingFetched_PassesAnEmptyPackage()
+    {
+        var tab = await ConfirmableTabAsync();
+        _harness.Infos["App A"] = PackagesTabHarness.Info("App A", fetched: null);
+        await tab.RefreshCommand.ExecuteAsync(null);
+        await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
+
+        await tab.ConfirmCommand.ExecuteAsync(null);
+
+        _harness.Deployments.Verify(x => x.DeployAsync("App A", false, "", It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Reload_FetchedPackageChanged_DismissesADeployConfirmation()
+    {
+        var tab = await ConfirmableTabAsync();
+        await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
+
+        _harness.Infos["App A"] = PackagesTabHarness.Info("App A", fetched: "1.2");
+        await tab.RefreshCommand.ExecuteAsync(null);
+
+        tab.Confirmation.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Confirmation_ForRollback_DoesNotMentionThePostDeployCommand()
     {
         var tab = await DeploymentTabAsync();
@@ -275,7 +340,7 @@ public class PackagesTabViewModelTests
     public async Task Deploy_Confirmed_CallsDeployWithTheForceOption(bool force)
     {
         var tab = await DeploymentTabAsync();
-        _harness.Deployments.Setup(x => x.DeployAsync("App A", force, It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
+        _harness.Deployments.Setup(x => x.DeployAsync("App A", force, It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(PackagesTabHarness.Report(DeploymentCodes.DeployOperation, "App A"));
         var deployment = tab.Deployments.Single();
         deployment.Force = force;
@@ -283,7 +348,7 @@ public class PackagesTabViewModelTests
         await deployment.DeployCommand.ExecuteAsync(null);
         await tab.ConfirmCommand.ExecuteAsync(null);
 
-        _harness.Deployments.Verify(x => x.DeployAsync("App A", force, It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _harness.Deployments.Verify(x => x.DeployAsync("App A", force, It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()), Times.Once);
         tab.Confirmation.Should().BeNull();
         tab.Reports.Should().ContainSingle();
     }
@@ -314,7 +379,7 @@ public class PackagesTabViewModelTests
         _harness.Infos["App A"] = PackagesTabHarness.Info("App A");
         _harness.Infos["App B"] = PackagesTabHarness.Info("App B");
         var gate = new TaskCompletionSource<OperationReport>();
-        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
+        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
             .Returns(gate.Task);
         var tab = await _harness.CreateAsync();
         var first = tab.Deployments[0];
@@ -348,8 +413,8 @@ public class PackagesTabViewModelTests
         var tab = await DeploymentTabAsync();
         var gate = new TaskCompletionSource<OperationReport>();
         IProgress<OperationProgress>? progress = null;
-        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
-            .Returns((string _, bool _, IProgress<OperationProgress>? p, CancellationToken _) =>
+        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, bool _, string? _, IProgress<OperationProgress>? p, CancellationToken _) =>
             {
                 progress = p;
                 return gate.Task;
@@ -380,7 +445,7 @@ public class PackagesTabViewModelTests
         report.Steps.Add(new OperationStep(DeploymentCodes.StepStopService, ["Svc A"], DateTimeOffset.Now, TimeSpan.FromSeconds(1), StepResult.Success));
         report.FileDifferences.Add(new FileDifference("app.config", @"D:\Packages\App A\app.config", @"D:\Apps\App A\app.config", ["- old", "+ new"], false));
         report.CommandOutput.AddRange(["migrating", "boom"]);
-        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
+        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(report);
 
         await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
@@ -402,7 +467,7 @@ public class PackagesTabViewModelTests
     public async Task Operation_ServiceThrows_ShowsAnErrorAndFreesTheRow()
     {
         var tab = await DeploymentTabAsync();
-        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
+        _harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("unexpected"));
 
         await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
@@ -465,7 +530,7 @@ public class PackagesTabViewModelTests
 
     private void VerifyNoOperation()
     {
-        _harness.Deployments.Verify(x => x.DeployAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _harness.Deployments.Verify(x => x.DeployAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()), Times.Never);
         _harness.Deployments.Verify(x => x.UpdateAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()), Times.Never);
         _harness.Deployments.Verify(x => x.RollbackAsync(It.IsAny<string>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()), Times.Never);
     }

@@ -167,6 +167,9 @@ public static class Strings
     /// <summary>Format with arguments: source location.</summary>
     public static string PackagesConfirmSource => Get(nameof(PackagesConfirmSource));
 
+    /// <summary>Format with arguments: fetched version, source location.</summary>
+    public static string PackagesConfirmFetchedPackage => Get(nameof(PackagesConfirmFetchedPackage));
+
     /// <summary>Format with arguments: process names.</summary>
     public static string PackagesConfirmKill => Get(nameof(PackagesConfirmKill));
 

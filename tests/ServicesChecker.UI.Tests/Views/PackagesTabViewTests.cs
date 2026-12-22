@@ -22,7 +22,7 @@ public class PackagesTabViewTests
         harness.Infos["App A"] = PackagesTabHarness.Info("App A");
         var report = PackagesTabHarness.Report(DeploymentCodes.DeployOperation, "App A");
         report.CommandOutput.Add("command says hello");
-        harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
+        harness.Deployments.Setup(x => x.DeployAsync("App A", false, It.IsAny<string?>(), It.IsAny<IProgress<OperationProgress>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(report);
         var viewModel = await harness.CreateAsync();
         var window = new Window { Width = 800, Height = 600 };

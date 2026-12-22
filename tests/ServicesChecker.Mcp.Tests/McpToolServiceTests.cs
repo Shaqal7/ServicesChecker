@@ -162,7 +162,7 @@ public class McpToolServiceTests : IDisposable
         _harness.Configuration.WithDeployment("App A", "appA");
         var report = Report(DeploymentCodes.DeployOperation, "App A", OperationStatus.Success);
         report.Steps.Add(new OperationStep(DeploymentCodes.StepStopService, ["AppA Service"], DateTimeOffset.Now, TimeSpan.FromSeconds(1.5), StepResult.Success));
-        _harness.Deployments.Setup(d => d.DeployAsync("App A", true, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
+        _harness.Deployments.Setup(d => d.DeployAsync("App A", true, null, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(report);
 
         var result = await _harness.CreateService().DeployAsync("app a", force: true, progress: null);
@@ -170,14 +170,14 @@ public class McpToolServiceTests : IDisposable
         result.IsError.Should().BeFalse();
         result.Text.Should().Contain("Deploy").And.Contain("App A").And.Contain("Success");
         result.Text.Should().Contain("Stop service AppA Service");
-        _harness.Deployments.Verify(d => d.DeployAsync("App A", true, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()), Times.Once);
+        _harness.Deployments.Verify(d => d.DeployAsync("App A", true, null, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task Deploy_FailedReport_IsToolErrorWithReason()
     {
         _harness.Configuration.WithDeployment("App A", "appA");
-        _harness.Deployments.Setup(d => d.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
+        _harness.Deployments.Setup(d => d.DeployAsync("App A", false, null, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Report(DeploymentCodes.DeployOperation, "App A", OperationStatus.Failed,
                 new OperationMessage(DeploymentCodes.AdminRightsRequired, "AppA Service")));
 
@@ -192,8 +192,8 @@ public class McpToolServiceTests : IDisposable
     {
         _harness.Configuration.WithDeployment("App A", "appA");
         CancellationToken seen = default;
-        _harness.Deployments.Setup(d => d.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
-            .Callback((string _, bool _, IProgress<OperationProgress>? _, CancellationToken token) => seen = token)
+        _harness.Deployments.Setup(d => d.DeployAsync("App A", false, null, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
+            .Callback((string _, bool _, string? _, IProgress<OperationProgress>? _, CancellationToken token) => seen = token)
             .ReturnsAsync(Report(DeploymentCodes.DeployOperation, "App A", OperationStatus.Success));
 
         await _harness.CreateService().DeployAsync("App A", force: false, progress: null);
@@ -359,7 +359,7 @@ public class McpToolServiceTests : IDisposable
         _harness.Configuration.WithDeployment("App A", "appA");
         var report = Report(DeploymentCodes.DeployOperation, "App A", OperationStatus.Warning);
         report.Steps.Add(new OperationStep(DeploymentCodes.StepCopyFiles, [@"D:\Apps\App A"], DateTimeOffset.Now, TimeSpan.Zero, StepResult.Success));
-        _harness.Deployments.Setup(d => d.DeployAsync("App A", true, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
+        _harness.Deployments.Setup(d => d.DeployAsync("App A", true, null, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(report);
         var service = _harness.CreateService();
 
@@ -420,7 +420,7 @@ public class McpToolServiceTests : IDisposable
         _harness.Configuration.WithDeployment("App A", "appA");
         var release = new TaskCompletionSource<OperationReport>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _harness.Deployments.Setup(d => d.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
+        _harness.Deployments.Setup(d => d.DeployAsync("App A", false, null, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
             .Returns(() =>
             {
                 started.TrySetResult();

@@ -90,6 +90,12 @@ public static class DeploymentCodes
     /// <summary>The source was never fetched (its folder is missing): fetch it first. Arguments: source name.</summary>
     public const string SourceNotFetched = "sourceNotFetched";
 
+    /// <summary>
+    /// The fetched package of the source is not the one the deployment was confirmed for (fetched again in the
+    /// meantime): review it and confirm again. Arguments: source name.
+    /// </summary>
+    public const string PackageChanged = "packageChanged";
+
     /// <summary>A service of <c>stopServices</c> does not exist. Arguments: service name.</summary>
     public const string ServiceNotFound = "serviceNotFound";
 

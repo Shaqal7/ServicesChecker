@@ -78,8 +78,8 @@ public class ServicesCheckerToolsTests : IDisposable
     public async Task Deploy_ForwardsOperationProgressAsProgressNotifications()
     {
         _harness.Configuration.WithDeployment("App A", "appA");
-        _harness.Deployments.Setup(d => d.DeployAsync("App A", false, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, bool _, IProgress<OperationProgress>? progress, CancellationToken _) =>
+        _harness.Deployments.Setup(d => d.DeployAsync("App A", false, null, It.IsAny<IProgress<OperationProgress>?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, bool _, string? _, IProgress<OperationProgress>? progress, CancellationToken _) =>
             {
                 progress!.Report(new OperationProgress("App A", DeploymentCodes.StepStopService, ["AppA Service"]));
                 progress.Report(new OperationProgress("App A", DeploymentCodes.ProgressFile, ["bin\\a.dll", "1", "2"]));

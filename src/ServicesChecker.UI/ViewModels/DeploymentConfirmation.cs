@@ -31,9 +31,18 @@ public sealed class DeploymentConfirmation
                 CultureInfo.CurrentCulture, Strings.PackagesConfirmKill, string.Join(", ", processes));
         }
 
-        // A rollback restores the backup and does not read the source.
-        if (action != DeploymentAction.Rollback && item.SourceLocation is { } location)
+        // A deploy copies the package fetched into the working folder, an update fetches the source first,
+        // a rollback restores the backup and reads neither.
+        if (action == DeploymentAction.Deploy)
+        {
+            Package = item.FetchedIdentity ?? string.Empty;
+            SourceText = string.Format(
+                CultureInfo.CurrentCulture, Strings.PackagesConfirmFetchedPackage, item.FetchedVersion, item.SourceLocation);
+        }
+        else if (action == DeploymentAction.Update && item.SourceLocation is { } location)
+        {
             SourceText = string.Format(CultureInfo.CurrentCulture, Strings.PackagesConfirmSource, location);
+        }
 
         // A rollback does not run the post-deploy command.
         if (action != DeploymentAction.Rollback && item.Configuration.PostDeploy is { } command)
@@ -54,6 +63,16 @@ public sealed class DeploymentConfirmation
     public string InstallDirText { get; }
     public string? KillText { get; }
     public string? SourceText { get; }
+
+    /// <summary>
+    /// For a deploy, the identity of the fetched package shown (empty when nothing was fetched); the deployment
+    /// runs only while it is still the fetched one. Null for an update and a rollback.
+    /// </summary>
+    public string? Package { get; }
+
+    /// <summary>True while the confirmation still describes <see cref="Item"/> as it is now.</summary>
+    public bool IsCurrent =>
+        Fingerprint == Item.Fingerprint && (Package is null || Package == (Item.FetchedIdentity ?? string.Empty));
 
     /// <summary>The configuration this confirmation was built from; see <see cref="FingerprintOf"/>.</summary>
     public string Fingerprint { get; }

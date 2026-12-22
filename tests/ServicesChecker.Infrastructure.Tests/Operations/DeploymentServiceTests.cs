@@ -186,6 +186,46 @@ public class DeploymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Deploy_FetchedPackageChangedSinceTheConfirmation_FailsBeforeAnyChange()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        var confirmed = (await CreateService().GetInfoAsync("App B"))!.FetchedIdentity!;
+        await PublishAndFetchAsync(("app.dll", "v2"));
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.PackageChanged, "App B"));
+        AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
+    public async Task Deploy_NothingFetchedWhenConfirmedButFetchedSince_FailsBeforeAnyChange()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: "");
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.PackageChanged, "App B"));
+        AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
+    public async Task Deploy_FetchedPackageIsTheConfirmedOne_Deploys()
+    {
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        var confirmed = (await CreateService().GetInfoAsync("App B"))!.FetchedIdentity!;
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        Install()["app.dll"].Should().Be("v1");
+    }
+
+    [Fact]
     public async Task Deploy_InstallDirMissing_FailsBeforeAnyChange()
     {
         D.InstallDir = Path.Combine(_app.Path, "install", "Missing");
