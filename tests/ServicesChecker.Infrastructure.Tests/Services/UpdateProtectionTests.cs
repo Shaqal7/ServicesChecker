@@ -33,11 +33,14 @@ public class UpdateProtectionTests
     }
 
     [Fact]
-    public void Script_ExcludesLogsDirectory()
+    public void Script_ExcludesLogsAndLocksOfThePackage()
     {
         var robocopy = RobocopyLine(BuildScript());
 
-        robocopy.Should().Contain("/XD").And.Contain($"\"{Path.Combine(AppDir, "logs")}\"");
+        // robocopy matches /XD against the source tree, so the excluded paths must be those of the staging folder.
+        var staging = Path.Combine(AppDir, "_update_staging", "extracted");
+        robocopy.Should().Contain("/XD").And.Contain($"\"{Path.Combine(staging, "logs")}\"")
+            .And.Contain($"\"{Path.Combine(staging, "locks")}\"");
     }
 
     [Fact]

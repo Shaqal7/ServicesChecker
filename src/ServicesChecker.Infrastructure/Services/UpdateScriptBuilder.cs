@@ -22,10 +22,11 @@ public static class UpdateScriptBuilder
         var protectedFilesExclusion = string.Join(" ",
             ConfigurationFiles.ProtectedFileNames.Select(f => $"\"{f}\""));
 
-        // Runtime directories that are not part of the release package must never be touched by the copy.
+        // The runtime directories belong to the installation: a release package that holds them must not reach the
+        // user's files. robocopy matches /XD against the source tree, hence the paths in the staging folder.
         var excludedDirectories = string.Join(" ",
             new[] { ConfigurationFiles.LogsDirectoryName, ConfigurationFiles.LocksDirectoryName }
-                .Select(d => $"\"{Path.Combine(appDir, d)}\""));
+                .Select(d => $"\"{Path.Combine(stagingPath, d)}\""));
 
         var processName = Path.GetFileNameWithoutExtension(exePath);
 

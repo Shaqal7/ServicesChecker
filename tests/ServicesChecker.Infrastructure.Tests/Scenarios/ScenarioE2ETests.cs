@@ -130,9 +130,12 @@ public class ScenarioE2ETests : IDisposable
             _app.Write(Path.Combine("_update_staging", "extracted", name), "release " + name);
         }
 
-        // A release package holds no logs or locks folder.
+        // A release package should hold no logs or locks folder, but one that does must not reach the user's files.
+        var onlyInPackage = Path.Combine(ConfigurationFiles.LogsDirectoryName, "from-the-package.log");
         _app.Write(log, "local " + log);
         _app.Write(held, "local " + held);
+        foreach (var name in new[] { log, held, onlyInPackage })
+            _app.Write(Path.Combine("_update_staging", "extracted", name), "release " + name);
 
         _app.Write("ServicesChecker.dll", "old");
         _app.Write(Path.Combine("_update_staging", "extracted", "ServicesChecker.dll"), "new release");
@@ -164,6 +167,7 @@ public class ScenarioE2ETests : IDisposable
         _app.Read("ServicesChecker.dll").Should().Be("new release", scriptLog);
         foreach (var name in local.Append(log).Append(held))
             _app.Read(name).Should().Be("local " + name, scriptLog);
+        File.Exists(_app.File(onlyInPackage)).Should().BeFalse(scriptLog);
     }
 
     private static int ExitedProcessId()
