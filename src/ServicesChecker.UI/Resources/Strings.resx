@@ -462,6 +462,9 @@
   <data name="Message_packageChanged" xml:space="preserve">
     <value>Source {0} was fetched again after the confirmation. Review the new package and confirm again.</value>
   </data>
+  <data name="Message_packageUnknown" xml:space="preserve">
+    <value>The last fetch of {0} did not record what it fetched. Fetch the source again, then review and confirm.</value>
+  </data>
   <data name="Message_unfinishedDeployment" xml:space="preserve">
     <value>An earlier deployment of {0} did not finish. Roll back first.</value>
   </data>

@@ -14,6 +14,10 @@ namespace ServicesChecker.Domain.Entities;
 /// </param>
 /// <param name="PendingBackup">The latest backup is pending: an earlier run did not finish and must be restored first.</param>
 /// <param name="BackupCount">Number of registered backups (complete and pending).</param>
+/// <param name="FetchId">
+/// Id of the last fetch of the source (<see cref="SourceState.FetchId"/>), what a deploy confirmation is bound to;
+/// null when the source was never fetched or what its folder holds is unknown.
+/// </param>
 public sealed record DeploymentInfo(
     string Name,
     string From,
@@ -27,4 +31,5 @@ public sealed record DeploymentInfo(
     DateTimeOffset? FetchedAt,
     bool NewerFetched,
     bool PendingBackup,
-    int BackupCount);
+    int BackupCount,
+    string? FetchId = null);

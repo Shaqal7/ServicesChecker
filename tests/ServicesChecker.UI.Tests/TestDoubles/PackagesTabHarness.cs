@@ -56,9 +56,11 @@ internal sealed class PackagesTabHarness
         return this;
     }
 
+    /// <summary>A deployment info; the fetch id is <paramref name="fetchId"/>, by default the fetched version.</summary>
     public static DeploymentInfo Info(
-        string name, string? deployed = "1.0", string? fetched = "1.1", bool newer = true, bool pending = false, int backups = 1) =>
-        new(name, name, deployed, deployed, null, deployed, true, fetched, fetched, null, newer, pending, backups);
+        string name, string? deployed = "1.0", string? fetched = "1.1", bool newer = true, bool pending = false, int backups = 1,
+        string? fetchId = null) =>
+        new(name, name, deployed, deployed, null, deployed, true, fetched, fetched, null, newer, pending, backups, fetchId ?? fetched);
 
     public static OperationReport Report(string operation, string target, OperationStatus status = OperationStatus.Success) =>
         new() { Operation = operation, Target = target, Status = status };

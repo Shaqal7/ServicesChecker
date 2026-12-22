@@ -106,7 +106,8 @@ public sealed class DeploymentService : IDeploymentService
             fetched?.Identity, fetched?.Version, fetched?.FetchedAt,
             newer,
             deployed?.Backups.LastOrDefault()?.Status == BackupStatus.Pending,
-            deployed?.Backups.Count ?? 0);
+            deployed?.Backups.Count ?? 0,
+            fetched?.FetchId);
     }
 
     private async Task<OperationReport> RunAsync(
@@ -145,6 +146,18 @@ public sealed class DeploymentService : IDeploymentService
         if (held is null)
             return;
         await DeployLockedAsync(run, target, force, cancellationToken, expectedPackage);
+    }
+
+    /// <summary>
+    /// Why the fetched package is not the confirmed one (<paramref name="expected"/>: its fetch id, empty when nothing
+    /// was fetched); null when it is. A source without a state entry was never fetched; an entry without a fetch id
+    /// describes a folder whose content is unknown, which no confirmation matches.
+    /// </summary>
+    private static string? ConfirmedPackageError(SourceState? fetched, string expected)
+    {
+        if (fetched is { FetchId: null })
+            return DeploymentCodes.PackageUnknown;
+        return (fetched?.FetchId ?? string.Empty) == expected ? null : DeploymentCodes.PackageChanged;
     }
 
     private async Task UpdateAsync(
@@ -257,8 +270,8 @@ public sealed class DeploymentService : IDeploymentService
         if (state?.Backups.LastOrDefault()?.Status == BackupStatus.Pending)
             errors.Add(new OperationMessage(DeploymentCodes.UnfinishedDeployment, deployment.Name));
         read.Sources.TryGetValue(target.Source!.Name, out var fetched);
-        if (expectedPackage is not null && (fetched?.Identity ?? string.Empty) != expectedPackage)
-            errors.Add(new OperationMessage(DeploymentCodes.PackageChanged, target.Source.Name));
+        if (expectedPackage is not null && ConfirmedPackageError(fetched, expectedPackage) is { } packageError)
+            errors.Add(new OperationMessage(packageError, target.Source.Name));
         if (errors.Count > 0)
         {
             run.Fail(errors);

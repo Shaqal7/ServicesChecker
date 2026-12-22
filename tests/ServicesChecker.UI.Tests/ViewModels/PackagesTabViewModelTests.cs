@@ -325,6 +325,22 @@ public class PackagesTabViewModelTests
     }
 
     [Fact]
+    public async Task Reload_WholeFolderFetchedAgain_DismissesADeployConfirmation()
+    {
+        var tab = await ConfirmableTabAsync();
+        _harness.Infos["App A"] = PackagesTabHarness.Info("App A", fetched: null, fetchId: "fetch-1");
+        await tab.RefreshCommand.ExecuteAsync(null);
+        await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
+        tab.Confirmation!.Package.Should().Be("fetch-1");
+
+        // A package without identity or version: only the fetch id tells the new fetch apart.
+        _harness.Infos["App A"] = PackagesTabHarness.Info("App A", fetched: null, fetchId: "fetch-2");
+        await tab.RefreshCommand.ExecuteAsync(null);
+
+        tab.Confirmation.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Confirmation_ForRollback_DoesNotMentionThePostDeployCommand()
     {
         var tab = await DeploymentTabAsync();

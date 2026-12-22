@@ -35,7 +35,7 @@ public sealed class DeploymentConfirmation
         // a rollback restores the backup and reads neither.
         if (action == DeploymentAction.Deploy)
         {
-            Package = item.FetchedIdentity ?? string.Empty;
+            Package = item.FetchId ?? string.Empty;
             SourceText = string.Format(
                 CultureInfo.CurrentCulture, Strings.PackagesConfirmFetchedPackage, item.FetchedVersion, item.SourceLocation);
         }
@@ -65,14 +65,14 @@ public sealed class DeploymentConfirmation
     public string? SourceText { get; }
 
     /// <summary>
-    /// For a deploy, the identity of the fetched package shown (empty when nothing was fetched); the deployment
-    /// runs only while it is still the fetched one. Null for an update and a rollback.
+    /// For a deploy, the fetch id of the fetched package shown (empty when nothing was fetched); the deployment runs
+    /// only while the source has not been fetched again. Null for an update and a rollback.
     /// </summary>
     public string? Package { get; }
 
     /// <summary>True while the confirmation still describes <see cref="Item"/> as it is now.</summary>
     public bool IsCurrent =>
-        Fingerprint == Item.Fingerprint && (Package is null || Package == (Item.FetchedIdentity ?? string.Empty));
+        Fingerprint == Item.Fingerprint && (Package is null || Package == (Item.FetchId ?? string.Empty));
 
     /// <summary>The configuration this confirmation was built from; see <see cref="FingerprintOf"/>.</summary>
     public string Fingerprint { get; }

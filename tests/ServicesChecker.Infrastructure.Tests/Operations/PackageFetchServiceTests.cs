@@ -481,6 +481,64 @@ public class PackageFetchServiceTests : IDisposable
         ReadTarget("Config")["a.txt"].Should().Be("second");
     }
 
+    // ---- fetch id: what a deploy confirmation is bound to --------------------------------------------
+
+    [Fact]
+    public async Task Fetch_EveryFetchThatReplacesTheTarget_SavesANewFetchId()
+    {
+        var share = Share("config");
+        WriteFile(Path.Combine(share, "a.txt"), "first", Jan);
+        AddSource("Config", share, PackagePick.WholeFolder, PackageAction.Copy, "Config");
+        var service = CreateService();
+        await service.FetchAsync("Config");
+        var first = await SourceStateAsync("Config");
+        File.WriteAllText(Path.Combine(share, "a.txt"), "second");
+
+        await service.FetchAsync("Config");
+        var second = await SourceStateAsync("Config");
+
+        first.FetchId.Should().NotBeNullOrEmpty();
+        second.FetchId.Should().NotBeNullOrEmpty().And.NotBe(first.FetchId, "a wholeFolder package has no identity to tell them apart");
+    }
+
+    [Fact]
+    public async Task Fetch_UpToDate_KeepsTheFetchId_AndForceSavesANewOne()
+    {
+        var share = Share("appB");
+        Zip(Path.Combine(share, "AppB_1.zip"), Jan, ("app.txt", "one"));
+        AddSource("App B", share, PackagePick.NewestFile, PackageAction.Extract, "AppB");
+        var service = CreateService();
+        await service.FetchAsync("App B");
+        var fetched = (await SourceStateAsync("App B")).FetchId;
+
+        (await service.FetchAsync("App B")).Report.Status.Should().Be(OperationStatus.NoChange);
+        (await SourceStateAsync("App B")).FetchId.Should().Be(fetched);
+
+        (await service.FetchAsync("App B", force: true)).Report.Status.Should().Be(OperationStatus.Success);
+        (await SourceStateAsync("App B")).FetchId.Should().NotBe(fetched, "a forced fetch may bring other bytes under the same identity");
+    }
+
+    [Fact]
+    public async Task Fetch_SameIdentityButNoFetchIdInTheState_FetchesAgain()
+    {
+        var share = Share("appB");
+        Zip(Path.Combine(share, "AppB_1.zip"), Jan, ("app.txt", "one"));
+        AddSource("App B", share, PackagePick.NewestFile, PackageAction.Extract, "AppB");
+        var service = CreateService();
+        var first = await service.FetchAsync("App B");
+        // A state without a fetch id does not describe the target (saved before fetch ids, or by an unfinished fetch).
+        await _state.UpdateAsync(state =>
+        {
+            state.Sources["App B"] = new SourceState { Identity = first.Identity, Version = "AppB_1" };
+            return state;
+        });
+
+        var again = await service.FetchAsync("App B");
+
+        again.Report.Status.Should().Be(OperationStatus.Success, Describe(again));
+        (await SourceStateAsync("App B")).FetchId.Should().NotBeNullOrEmpty();
+    }
+
     // ---- blocked operations ----------------------------------------------------------------------
 
     [Theory]
@@ -878,6 +936,8 @@ public class PackageFetchServiceTests : IDisposable
         return new PackageFetchService(
             configuration.Object, _lock, _state, new FileOperationLog(_app.FileSystem, _time), _app.FileSystem, _time);
     }
+
+    private async Task<SourceState> SourceStateAsync(string source) => (await _state.ReadAsync()).State.Sources[source];
 
     private void AddSource(
         string name, string source, PackagePick pick, PackageAction action, string target,

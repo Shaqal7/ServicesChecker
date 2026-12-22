@@ -18,8 +18,9 @@ public interface IDeploymentService
     /// </summary>
     /// <param name="force">Deploy even when the fetched package is the one deployed last.</param>
     /// <param name="expectedPackage">
-    /// Identity of the fetched package the caller confirmed (empty when nothing was fetched); checked under the
-    /// locks, and the deployment fails before any change when the fetched package is another one. Null: no check.
+    /// Fetch id (<see cref="DeploymentInfo.FetchId"/>) of the fetched package the caller confirmed, empty when nothing
+    /// was fetched; checked under the locks, and the deployment fails before any change when the source was fetched
+    /// again since (<c>packageChanged</c>) or its folder holds an unknown package (<c>packageUnknown</c>). Null: no check.
     /// </param>
     Task<OperationReport> DeployAsync(
         string deploymentName,

@@ -293,9 +293,11 @@ public sealed partial class PackageFetchService : IPackageFetchService
 
         var read = await _stateStore.ReadAsync(cancellationToken);
         run.AddWarnings(read.Warnings);
+        // Without a fetch id the state does not describe the folder (saved before fetch ids existed).
         if (!force
             && picked.Identity is not null
             && read.State.Sources.TryGetValue(source.Name, out var last)
+            && last.FetchId is not null
             && string.Equals(last.Identity, picked.Identity, StringComparison.Ordinal)
             && Directory.Exists(targetPath))
         {
@@ -688,10 +690,14 @@ public sealed partial class PackageFetchService : IPackageFetchService
     {
         run.Begin(PackageFetchCodes.StepSaveState);
         var fetchedAt = _timeProvider.GetLocalNow();
+        var fetchId = Guid.NewGuid().ToString("N");
         // Not cancellable: the target is already replaced and the state must describe it.
         var update = await _stateStore.UpdateAsync(state =>
         {
-            state.Sources[source.Name] = new SourceState { Identity = picked.Identity, Version = picked.Version, FetchedAt = fetchedAt };
+            state.Sources[source.Name] = new SourceState
+            {
+                Identity = picked.Identity, Version = picked.Version, FetchedAt = fetchedAt, FetchId = fetchId
+            };
             return state;
         }, CancellationToken.None);
 

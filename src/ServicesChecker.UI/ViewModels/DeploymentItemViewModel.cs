@@ -42,8 +42,11 @@ public partial class DeploymentItemViewModel : PackageItemViewModel
     /// <summary>Where the package source of the deployment copies from; null when the source is not configured.</summary>
     public string? SourceLocation { get; private set; }
 
-    /// <summary>Identity of the fetched package of the source from the deploy state; null when nothing was fetched.</summary>
-    public string? FetchedIdentity { get; private set; }
+    /// <summary>
+    /// Id of the last fetch of the source from the deploy state (<see cref="DeploymentInfo.FetchId"/>); null when
+    /// nothing was fetched or what the folder holds is unknown.
+    /// </summary>
+    public string? FetchId { get; private set; }
 
     /// <summary>See <see cref="DeploymentConfirmation.FingerprintOf(Deployment, PackageSource?, string?)"/>.</summary>
     public string Fingerprint { get; private set; } = string.Empty;
@@ -62,7 +65,7 @@ public partial class DeploymentItemViewModel : PackageItemViewModel
         InstallDir = item.Item.InstallDir;
         DeployedVersion = Version(info?.DeployedVersion, info?.DeployedAt);
         FetchedVersion = Version(info?.FetchedVersion, info?.FetchedAt);
-        FetchedIdentity = info?.FetchedIdentity;
+        FetchId = info?.FetchId;
         IsNewerFetched = info?.NewerFetched ?? false;
         NeedsRollback = info?.PendingBackup ?? false;
         HasBackup = info is { BackupCount: > 0 };

@@ -46,6 +46,13 @@ public sealed class SourceState
     public string? Version { get; set; }
 
     public DateTimeOffset? FetchedAt { get; set; }
+
+    /// <summary>
+    /// New for every fetch that replaced the source folder, so it tells two fetches apart even when the package has
+    /// no identity or kept it; a deploy confirmation is bound to it. Null while a fetch replaces the folder, and
+    /// after a fetch that replaced it but could not save its state: what the folder holds is then unknown.
+    /// </summary>
+    public string? FetchId { get; set; }
 }
 
 /// <summary>What a deployment installed and the backups that can restore the previous installation.</summary>

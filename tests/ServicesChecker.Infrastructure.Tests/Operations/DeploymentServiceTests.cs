@@ -190,7 +190,7 @@ public class DeploymentServiceTests : IDisposable
     {
         WriteInstall("app.dll", "v0");
         await PublishAndFetchAsync(("app.dll", "v1"));
-        var confirmed = (await CreateService().GetInfoAsync("App B"))!.FetchedIdentity!;
+        var confirmed = await ConfirmedPackageAsync();
         await PublishAndFetchAsync(("app.dll", "v2"));
 
         var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
@@ -217,12 +217,80 @@ public class DeploymentServiceTests : IDisposable
     public async Task Deploy_FetchedPackageIsTheConfirmedOne_Deploys()
     {
         await PublishAndFetchAsync(("app.dll", "v1"));
-        var confirmed = (await CreateService().GetInfoAsync("App B"))!.FetchedIdentity!;
+        var confirmed = await ConfirmedPackageAsync();
 
         var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
 
         report.Status.Should().Be(OperationStatus.Success, Describe(report));
         Install()["app.dll"].Should().Be("v1");
+    }
+
+    [Fact]
+    public async Task Deploy_WholeFolderFetchedAgainSinceTheConfirmation_FailsBeforeAnyChange()
+    {
+        _sources[0].Pick = PackagePick.WholeFolder;
+        WriteInstall("app.dll", "v0");
+        WriteFile(Path.Combine(_share, "app.dll"), "v1");
+        (await FetchAsync()).Report.Status.Should().Be(OperationStatus.Success);
+        var confirmed = await ConfirmedPackageAsync();
+        WriteFile(Path.Combine(_share, "app.dll"), "v2 never confirmed");
+        (await FetchAsync()).Report.Status.Should().Be(OperationStatus.Success);
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.PackageChanged, "App B"));
+        AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
+    public async Task Deploy_WholeFolderNothingFetchedWhenConfirmedButFetchedSince_FailsBeforeAnyChange()
+    {
+        _sources[0].Pick = PackagePick.WholeFolder;
+        WriteInstall("app.dll", "v0");
+        var confirmed = await ConfirmedPackageAsync();
+        WriteFile(Path.Combine(_share, "app.dll"), "v1 never confirmed");
+        (await FetchAsync()).Report.Status.Should().Be(OperationStatus.Success);
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.PackageChanged, "App B"));
+        AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
+    public async Task Deploy_WholeFolderFetchedPackageIsTheConfirmedOne_Deploys()
+    {
+        _sources[0].Pick = PackagePick.WholeFolder;
+        WriteFile(Path.Combine(_share, "app.dll"), "v1");
+        (await FetchAsync()).Report.Status.Should().Be(OperationStatus.Success);
+        var confirmed = await ConfirmedPackageAsync();
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        Install()["app.dll"].Should().Be("v1");
+    }
+
+    [Fact]
+    public async Task Deploy_SourceFetchedAgainWithForceUnderTheSameIdentity_FailsBeforeAnyChange()
+    {
+        WriteInstall("app.dll", "v0");
+        var version = await PublishAndFetchAsync(("app.dll", "v1"));
+        var confirmed = await ConfirmedPackageAsync();
+        var identity = (await CreateService().GetInfoAsync("App B"))!.FetchedIdentity;
+        // Rebuilt in place: same folder, same number and size of files, other bytes.
+        WriteFile(Path.Combine(_share, version, "app.dll"), "v9");
+        var forced = await FetchAsync(force: true);
+        forced.Report.Status.Should().Be(OperationStatus.Success);
+        forced.Identity.Should().Be(identity, "the package identity cannot see a same-size rebuild");
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.PackageChanged, "App B"));
+        AssertNothingChanged(("app.dll", "v0"));
     }
 
     [Fact]
@@ -1336,7 +1404,11 @@ public class DeploymentServiceTests : IDisposable
             new DeploymentOptions { KillGracePeriod = TimeSpan.FromSeconds(5), VerifyRetryInterval = TimeSpan.FromMilliseconds(100) });
     }
 
-    private Task<PackageFetchResult> FetchAsync()
+    /// <summary>What the "Deploy" confirmation of the UI passes as the confirmed package, read from the state now.</summary>
+    private async Task<string> ConfirmedPackageAsync() =>
+        (await CreateService().GetInfoAsync("App B"))!.FetchId ?? string.Empty;
+
+    private Task<PackageFetchResult> FetchAsync(bool force = false)
     {
         var configuration = new Mock<IMergedConfigurationService>();
         configuration
@@ -1347,7 +1419,7 @@ public class DeploymentServiceTests : IDisposable
                 PackagesRoot = _root
             });
         return new PackageFetchService(configuration.Object, _lock, _state, new FileOperationLog(_app.FileSystem, _time), _app.FileSystem, _time)
-            .FetchAsync("App B");
+            .FetchAsync("App B", force);
     }
 
     /// <summary>Publishes a new build folder on the share (newer than every earlier one); returns its version.</summary>

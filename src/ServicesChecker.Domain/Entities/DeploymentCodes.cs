@@ -96,6 +96,12 @@ public static class DeploymentCodes
     /// </summary>
     public const string PackageChanged = "packageChanged";
 
+    /// <summary>
+    /// The last fetch of the source replaced its folder but did not save what it fetched, so the confirmed package
+    /// cannot be told from the one in the folder: fetch the source again. Arguments: source name.
+    /// </summary>
+    public const string PackageUnknown = "packageUnknown";
+
     /// <summary>A service of <c>stopServices</c> does not exist. Arguments: service name.</summary>
     public const string ServiceNotFound = "serviceNotFound";
 
