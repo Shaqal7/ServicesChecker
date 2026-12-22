@@ -73,23 +73,32 @@
                             Command="{Binding LoadServicesCommand}"/>
                 </StackPanel>
 
-                <!-- Add Service Row -->
-                <StackPanel Grid.Row="1" Grid.ColumnSpan="2"
-                            Orientation="Horizontal"
-                            Spacing="12"
-                            Margin="0,12,0,0">
+                <!-- Add Service Row: the text box gives up width first, so the options stay visible in a narrow window. -->
+                <Grid Grid.Row="1" Grid.ColumnSpan="2"
+                      Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MaxWidth="300"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
                     <TextBox Text="{Binding NewServiceName}"
-                             Watermark="Service name or URL (e.g., www.example.com)..."
-                             Width="300"/>
-                    <CheckBox Content="REST Endpoint"
+                             Watermark="Service name or URL (e.g., www.example.com)..."/>
+                    <CheckBox Grid.Column="1"
+                              Margin="12,0,0,0"
+                              Content="REST Endpoint"
                               IsChecked="{Binding NewServiceIsRest}"/>
-                    <CheckBox Content="Connects to DB"
+                    <CheckBox Grid.Column="2"
+                              Margin="12,0,0,0"
+                              Content="Connects to DB"
                               IsChecked="{Binding NewServiceConnectsToDb}"/>
-                    <Button Content="Add Service"
+                    <Button Grid.Column="3"
+                            Margin="12,0,0,0"
+                            Content="Add Service"
                             Command="{Binding AddServiceCommand}"
                             Background="{StaticResource AccentBrush}"
                             Foreground="White"/>
-                </StackPanel>
+                </Grid>
             </Grid>
         </Border>
 
