@@ -37,7 +37,7 @@ public class JsonServiceRepository : IServiceRepository
         await _lock.WaitAsync(cancellationToken);
         try
         {
-            return (await ReadAsync(cancellationToken)).Services;
+            return (await ReadAsync(cancellationToken)).Services.Select(e => e.Service).ToList();
         }
         finally
         {
@@ -45,12 +45,13 @@ public class JsonServiceRepository : IServiceRepository
         }
     }
 
-    public async Task<IReadOnlyList<ConfigProblem>> GetRejectedEntriesAsync(CancellationToken cancellationToken = default)
+    public async Task<ServicesFileContent> GetEntriesAsync(CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
         try
         {
-            return (await ReadAsync(cancellationToken)).Rejected.Select(r => r.Problem).ToList();
+            var (services, rejected) = await ReadAsync(cancellationToken);
+            return new ServicesFileContent(services, rejected.Select(r => r.Problem).ToList());
         }
         finally
         {
@@ -128,9 +129,9 @@ public class JsonServiceRepository : IServiceRepository
     /// Reads entry by entry, so one bad value rejects its entry only. Throws <see cref="JsonException"/> when
     /// the document is not a list. The caller holds the lock.
     /// </summary>
-    private async Task<(List<ServiceInfo> Services, List<RejectedEntry> Rejected)> ReadAsync(CancellationToken cancellationToken)
+    private async Task<(List<ServicesFileEntry> Services, List<RejectedEntry> Rejected)> ReadAsync(CancellationToken cancellationToken)
     {
-        var services = new List<ServiceInfo>();
+        var services = new List<ServicesFileEntry>();
         var rejected = new List<RejectedEntry>();
         if (!_fileSystem.FileExists(_filePath))
             return (services, rejected);
@@ -153,8 +154,7 @@ public class JsonServiceRepository : IServiceRepository
             {
                 if (element.ValueKind == JsonValueKind.Object)
                 {
-                    services.Add(element.Deserialize<ServiceInfo>(_readOptions)!);
-                    index++;
+                    services.Add(new ServicesFileEntry(element.Deserialize<ServiceInfo>(_readOptions)!, index++));
                     continue;
                 }
 

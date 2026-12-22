@@ -20,11 +20,15 @@ public class MergedConfigurationServiceTests
     public MergedConfigurationServiceTests()
     {
         _profile.Setup(p => p.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _profileResult);
-        _services.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        LocalServices();
         _logs.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
         _packages.Setup(s => s.GetAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PackagesFileContent([], [], []));
     }
+
+    private void LocalServices(params ServiceInfo[] services) =>
+        _services.Setup(s => s.GetEntriesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ServicesFileContent(services.Select((s, i) => new ServicesFileEntry(s, i)).ToList(), []));
 
     private MergedConfigurationService Create()
     {
@@ -41,7 +45,7 @@ public class MergedConfigurationServiceTests
             State = ProfileState.Loaded,
             Content = new ProfileContent { Services = [new ServiceInfo { Name = "Team" }] }
         };
-        _services.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new ServiceInfo { Name = "Mine" }]);
+        LocalServices(new ServiceInfo { Name = "Mine" });
 
         var merged = await Create().GetAsync(true);
 
@@ -98,7 +102,7 @@ public class MergedConfigurationServiceTests
     [Fact]
     public async Task GetAsync_UnreadableLocalFile_BecomesProblemAndOthersStillWork()
     {
-        _services.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new System.Text.Json.JsonException("bad json"));
+        _services.Setup(s => s.GetEntriesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new System.Text.Json.JsonException("bad json"));
         _logs.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new LogFileInfo { FilePath = @"D:\a.log" }]);
 
         var merged = await Create().GetAsync();
@@ -112,8 +116,7 @@ public class MergedConfigurationServiceTests
     [Fact]
     public async Task GetAsync_LocalServiceListWithDuplicateAndEmptyNames_ReportsProblems()
     {
-        _services.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new ServiceInfo { Name = "A" }, new ServiceInfo { Name = "a" }, new ServiceInfo { Name = "" }]);
+        LocalServices(new ServiceInfo { Name = "A" }, new ServiceInfo { Name = "a" }, new ServiceInfo { Name = "" });
 
         var merged = await Create().GetAsync();
 

@@ -132,12 +132,20 @@ public static class ConfigurationValidator
         return (kept, problems);
     }
 
-    /// <summary>Applies <see cref="FilterKeyed{T}"/> to an already typed local list.</summary>
+    /// <summary>Applies <see cref="FilterKeyed{T}"/> to an already typed local list read as a whole.</summary>
     public static (List<T> Kept, List<ConfigProblem> Problems) FilterLocal<T>(
-        IReadOnlyList<T> items, string section, string file, string keyName, Func<T, string?> key)
+        IReadOnlyList<T> items, string section, string file, string keyName, Func<T, string?> key) =>
+        FilterLocalEntries(items.Select((item, i) => (item, i)).ToList(), section, file, keyName, key);
+
+    /// <summary>
+    /// Applies <see cref="FilterKeyed{T}"/> to typed local entries labelled with their index in the file, which differs
+    /// from the position in the list when the file had entries that could not be read.
+    /// </summary>
+    public static (List<T> Kept, List<ConfigProblem> Problems) FilterLocalEntries<T>(
+        IReadOnlyList<(T Item, int Index)> items, string section, string file, string keyName, Func<T, string?> key)
     {
         var entries = items
-            .Select((item, i) => (item, $"{section}[{i}]" + (string.IsNullOrWhiteSpace(key(item)) ? "" : $" \"{key(item)}\"")))
+            .Select(e => (e.Item, $"{section}[{e.Index}]" + (string.IsNullOrWhiteSpace(key(e.Item)) ? "" : $" \"{key(e.Item)}\"")))
             .ToList();
         return FilterKeyed(entries, file, keyName, key);
     }

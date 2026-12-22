@@ -105,6 +105,19 @@ public sealed class JsonServiceRepositoryTypeTests : IDisposable
         merged.Problems.Should().ContainSingle().Which.Entry.Should().StartWith("services[1]");
     }
 
+    [Fact]
+    public async Task DuplicateNameAfterARejectedEntry_IsReportedWithItsIndexInTheFile()
+    {
+        _app.Write("services.json", """[ { "name": "App A" }, { "name": "App B", "type": "queue" }, { "name": "App C" }, { "name": "app a" } ]""");
+
+        var merged = await MergedAsync();
+
+        merged.Services.Select(s => s.Item.Name).Should().Equal("App A", "App C");
+        merged.Problems.Select(p => p.Entry).Should().BeEquivalentTo("services[1] \"App B\"", "services[3] \"app a\"");
+        merged.Problems.Should().Contain(p => p.Entry == "services[3] \"app a\"")
+            .Which.Reason.Should().Contain("services[0] \"App A\"");
+    }
+
     [Theory]
     [InlineData("""{ "name": "App A" }""")]
     [InlineData("[ {")]

@@ -21,6 +21,12 @@ public class ProfileContent
     public List<Deployment> Deployments { get; set; } = [];
 }
 
+/// <summary>A service read from <c>services.json</c> with its index in the list of the file.</summary>
+public sealed record ServicesFileEntry(ServiceInfo Service, int Index);
+
+/// <summary>Content of <c>services.json</c> from one read: the readable services and the rejected entries.</summary>
+public sealed record ServicesFileContent(IReadOnlyList<ServicesFileEntry> Services, IReadOnlyList<ConfigProblem> Rejected);
+
 /// <summary>Content of <c>packages.json</c>: valid entries and the rejected ones.</summary>
 public sealed record PackagesFileContent(
     IReadOnlyList<PackageSource> PackageSources,
