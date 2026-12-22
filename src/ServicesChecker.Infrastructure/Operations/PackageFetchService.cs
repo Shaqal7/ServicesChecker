@@ -30,14 +30,6 @@ public sealed partial class PackageFetchService : IPackageFetchService
     private const string PreviousDirectory = "previous";
     private const int CopyBufferSize = 81920;
 
-    private static readonly EnumerationOptions AllFilesRecursive = new()
-    {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = false,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-        MatchType = MatchType.Simple
-    };
-
     private readonly IMergedConfigurationService _configuration;
     private readonly IOperationLock _operationLock;
     private readonly IDeployStateStore _stateStore;
@@ -464,7 +456,7 @@ public sealed partial class PackageFetchService : IPackageFetchService
 
         long count = 0;
         long size = 0;
-        foreach (var file in folder.EnumerateFiles("*", AllFilesRecursive))
+        foreach (var file in folder.EnumerateFiles("*", DirectoryTree.AllFiles))
         {
             count++;
             size += file.Length;
@@ -508,10 +500,10 @@ public sealed partial class PackageFetchService : IPackageFetchService
 
     private static async Task CopyFolderAsync(FetchRun run, DirectoryInfo folder, string content, CancellationToken cancellationToken)
     {
-        foreach (var directory in folder.EnumerateDirectories("*", AllFilesRecursive))
+        foreach (var directory in folder.EnumerateDirectories("*", DirectoryTree.AllFiles))
             Directory.CreateDirectory(Path.Combine(content, Path.GetRelativePath(folder.FullName, directory.FullName)));
 
-        var files = folder.EnumerateFiles("*", AllFilesRecursive).ToList();
+        var files = folder.EnumerateFiles("*", DirectoryTree.AllFiles).ToList();
         var total = files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         for (var i = 0; i < files.Count; i++)
         {
@@ -772,7 +764,7 @@ public sealed partial class PackageFetchService : IPackageFetchService
                 using var probe = LockFile.TryOpen(Path.Combine(locks, name + ".lock"));
                 if (probe is null)
                     continue;
-                if (!TryDeleteDirectory(directory, out var error))
+                if (!DirectoryTree.TryDelete(directory, out var error))
                     Trace.WriteLine($"ServicesChecker: cannot remove the abandoned staging directory {directory}: {error}");
             }
         }
@@ -784,42 +776,8 @@ public sealed partial class PackageFetchService : IPackageFetchService
 
     private static void RemoveStaging(FetchRun run, string ownStaging)
     {
-        if (!TryDeleteDirectory(ownStaging, out var error))
+        if (!DirectoryTree.TryDelete(ownStaging, out var error))
             run.AddWarnings([new OperationMessage(PackageFetchCodes.StagingNotRemoved, ownStaging, error ?? string.Empty)]);
-    }
-
-    private static bool TryDeleteDirectory(string path, out string? error)
-    {
-        error = null;
-        for (var attempt = 0; attempt < 3; attempt++)
-        {
-            try
-            {
-                if (!Directory.Exists(path))
-                    return true;
-                if (attempt > 0)
-                    ClearReadOnly(path);
-                Directory.Delete(path, recursive: true);
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                error = ex.Message;
-                Thread.Sleep(50 * (attempt + 1));
-            }
-        }
-
-        return false;
-    }
-
-    private static void ClearReadOnly(string path)
-    {
-        foreach (var file in Directory.EnumerateFiles(path, "*", AllFilesRecursive))
-        {
-            var attributes = File.GetAttributes(file);
-            if ((attributes & FileAttributes.ReadOnly) != 0)
-                File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
-        }
     }
 
     [GeneratedRegex("^source-[a-z0-9_-]*-[0-9a-f]{16}$", RegexOptions.CultureInvariant)]

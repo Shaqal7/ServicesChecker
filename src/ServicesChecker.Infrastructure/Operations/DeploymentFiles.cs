@@ -11,14 +11,6 @@ namespace ServicesChecker.Infrastructure.Operations;
 /// </summary>
 internal static class DeploymentFiles
 {
-    private static readonly EnumerationOptions AllFiles = new()
-    {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = false,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-        MatchType = MatchType.Simple
-    };
-
     /// <summary>
     /// Files of the package folder: to copy (after the exclusions and without compared files), to compare, and
     /// every file of the package before the exclusions (cleanup never removes those). Lists are sorted.
@@ -26,7 +18,7 @@ internal static class DeploymentFiles
     public static DeploymentFileList List(string packageFolder, Deployment deployment)
     {
         var all = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in Directory.EnumerateFiles(packageFolder, "*", AllFiles))
+        foreach (var file in Directory.EnumerateFiles(packageFolder, "*", DirectoryTree.AllFiles))
             all.Add(Path.GetRelativePath(packageFolder, file));
 
         var copy = new List<string>();

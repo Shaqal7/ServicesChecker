@@ -105,7 +105,7 @@ internal sealed partial class DeploymentBackups
         }
         catch
         {
-            TryDelete(directory, out _);
+            DirectoryTree.TryDelete(directory, out _);
             throw;
         }
     }
@@ -211,35 +211,7 @@ internal sealed partial class DeploymentBackups
             return false;
         }
 
-        return TryDelete(directory, out error);
-    }
-
-    private static bool TryDelete(string path, out string? error)
-    {
-        error = null;
-        for (var attempt = 0; attempt < 3; attempt++)
-        {
-            try
-            {
-                if (!Directory.Exists(path))
-                    return true;
-                if (attempt > 0)
-                {
-                    foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-                        File.SetAttributes(file, FileAttributes.Normal);
-                }
-
-                Directory.Delete(path, recursive: true);
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                error = ex.Message;
-                Thread.Sleep(50 * (attempt + 1));
-            }
-        }
-
-        return false;
+        return DirectoryTree.TryDelete(directory, out error);
     }
 
     private static bool IsLink(string path)
