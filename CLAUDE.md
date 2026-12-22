@@ -315,6 +315,8 @@ src/
 │       └── ThemeMode.cs
 │
 ├── ServicesChecker.Application/
+│   ├── Formatting/
+│   │   └── OperationTextFormatter.cs  # Report texts shared by the UI and MCP
 │   └── Interfaces/
 │       ├── Services/
 │       │   ├── IWindowsServiceManager.cs
