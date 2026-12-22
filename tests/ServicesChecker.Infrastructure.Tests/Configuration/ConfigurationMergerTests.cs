@@ -121,6 +121,35 @@ public class ConfigurationMergerTests
         merged.Problems.Should().HaveCount(2);
     }
 
+    [Theory]
+    [InlineData(@".\AppA")]
+    [InlineData("./AppA")]
+    [InlineData("AppA.")]
+    [InlineData("AppA ")]
+    [InlineData(@"AppA\.")]
+    [InlineData(@"Other\..\AppA")]
+    public void Merge_TargetSpelledDifferentlyButResolvingToTheSameFolder_RejectsBothWithProblems(string spelling)
+    {
+        var withRoot = Merge(sources: [Src("One", "AppA"), Src("Two", spelling), Src("Three", "AppB")], root: Root);
+        var withoutRoot = Merge(sources: [Src("One", "AppA"), Src("Two", spelling), Src("Three", "AppB")], root: null);
+
+        withRoot.PackageSources.Select(s => s.Item.Name).Should().Equal("Three");
+        withRoot.Problems.Should().HaveCount(2);
+        withoutRoot.PackageSources.Select(s => s.Item.Name).Should().Equal("Three");
+        withoutRoot.Problems.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(@".\AppA\Sub")]
+    [InlineData(@"AppA.\Sub")]
+    public void Merge_TargetNestedUnderADifferentSpellingOfAnotherTarget_RejectsBothWithProblems(string spelling)
+    {
+        var merged = Merge(sources: [Src("Outer", "AppA"), Src("Inner", spelling), Src("Sibling", "AppA2")], root: Root);
+
+        merged.PackageSources.Select(s => s.Item.Name).Should().Equal("Sibling");
+        merged.Problems.Should().HaveCount(2);
+    }
+
     [Fact]
     public void Merge_NoPackagesRoot_SkipsContainmentCheckButKeepsSources()
     {

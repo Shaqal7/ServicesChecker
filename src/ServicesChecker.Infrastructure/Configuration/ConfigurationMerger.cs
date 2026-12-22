@@ -88,12 +88,15 @@ public static class ConfigurationMerger
             candidates.Add(source);
         }
 
+        // Targets are compared as the folders they resolve to, so equivalent spellings (.\A, A., "A ") collide.
+        var comparisonRoot = packagesRoot ?? FallbackRoot;
+        var resolved = candidates.Select(c => ComparablePath(comparisonRoot, c.Item.Target)).ToList();
         var conflicting = new HashSet<int>();
         for (var i = 0; i < candidates.Count; i++)
         {
             for (var j = i + 1; j < candidates.Count; j++)
             {
-                if (!TargetsConflict(candidates[i].Item.Target, candidates[j].Item.Target))
+                if (!TargetsConflict(resolved[i], resolved[j]))
                     continue;
 
                 conflicting.Add(i);
@@ -127,15 +130,29 @@ public static class ConfigurationMerger
         }
     }
 
-    private static bool TargetsConflict(string a, string b)
+    /// <summary>Stand-in root for comparing targets when no working folder is configured.</summary>
+    private static string FallbackRoot => Path.TrimEndingDirectorySeparator(Path.Combine(AppContext.BaseDirectory, "packages"));
+
+    /// <summary>
+    /// Lower-case full path the target resolves to under <paramref name="root"/>, as Windows resolves it
+    /// ("." and ".." segments, trailing dots and spaces); the raw text when the path cannot be resolved.
+    /// </summary>
+    private static string ComparablePath(string root, string target)
     {
-        var left = Normalize(a);
-        var right = Normalize(b);
-        return left == right
-            || left.StartsWith(right + "\\", StringComparison.Ordinal)
-            || right.StartsWith(left + "\\", StringComparison.Ordinal);
+        try
+        {
+            var rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
+            var full = Path.GetFullPath(Path.Combine(rootFull, target));
+            return Path.TrimEndingDirectorySeparator(full).Replace('/', '\\').ToLowerInvariant();
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return target.Replace('/', '\\').Trim('\\').ToLowerInvariant();
+        }
     }
 
-    private static string Normalize(string target) =>
-        target.Replace('/', '\\').Trim('\\').ToLowerInvariant();
+    private static bool TargetsConflict(string left, string right) =>
+        left == right
+        || left.StartsWith(right + "\\", StringComparison.Ordinal)
+        || right.StartsWith(left + "\\", StringComparison.Ordinal);
 }
