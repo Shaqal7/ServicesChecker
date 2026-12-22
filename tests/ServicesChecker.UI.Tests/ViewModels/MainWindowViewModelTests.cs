@@ -1,3 +1,5 @@
+using Avalonia.Headless.XUnit;
+using Avalonia.Styling;
 using FluentAssertions;
 using Moq;
 using ServicesChecker.Application.Interfaces.Repositories;
@@ -251,6 +253,20 @@ public class MainWindowViewModelTests
         _mockServicesTab.Verify(x => x.StopAutoRefresh(), Times.Once);
         _mockConfigurationTab.Verify(x => x.StopAutoRefresh(), Times.Once);
         _mockStatisticsTab.Verify(x => x.StopAutoRefresh(), Times.Once);
+    }
+
+    // Dark is also the initial value of the property, so assigning the loaded value raises no change.
+    [AvaloniaFact]
+    public void SavedDarkTheme_IsAppliedAtStartup()
+    {
+        var application = Avalonia.Application.Current!;
+        application.RequestedThemeVariant = ThemeVariant.Light;
+        _mockSettingsRepository.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings { Theme = ThemeMode.Dark });
+
+        CreateViewModel();
+
+        application.RequestedThemeVariant.Should().Be(ThemeVariant.Dark);
     }
 
     private MainWindowViewModel CreateViewModel()

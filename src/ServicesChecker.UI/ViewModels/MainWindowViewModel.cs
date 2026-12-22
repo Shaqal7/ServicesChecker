@@ -166,9 +166,14 @@ public partial class MainWindowViewModel : ViewModelBase
         CurrentTheme = settings.Theme == ThemeMode.System
             ? ThemeMode.Dark
             : settings.Theme;
+
+        // Dark is also the initial value: loading it raises no change, and the application still follows the system.
+        ApplyTheme(CurrentTheme);
     }
 
-    partial void OnCurrentThemeChanged(ThemeMode value)
+    partial void OnCurrentThemeChanged(ThemeMode value) => ApplyTheme(value);
+
+    private static void ApplyTheme(ThemeMode value)
     {
         if (Avalonia.Application.Current is not null)
         {
