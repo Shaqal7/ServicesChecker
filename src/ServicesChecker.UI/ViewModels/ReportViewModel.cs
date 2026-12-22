@@ -21,7 +21,8 @@ public sealed class ReportViewModel
         Steps = report.Steps.Select(step => string.Format(CultureInfo.CurrentCulture, Strings.ReportStepLine,
             ReportTexts.Result(step.Result),
             ReportTexts.Step(step.Code, step.Arguments),
-            step.Duration.TotalSeconds.ToString("0.0", CultureInfo.CurrentCulture))).ToList();
+            // The interface is English only, so the number follows it and not the system's regional settings.
+            step.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture))).ToList();
         Differences = report.FileDifferences.Select(Describe).ToList();
         CommandOutput = string.Join(Environment.NewLine, report.CommandOutput);
     }

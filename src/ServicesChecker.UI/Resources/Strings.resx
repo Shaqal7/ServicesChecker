@@ -52,7 +52,7 @@
     <value>Profile loaded from {0}.</value>
   </data>
   <data name="ProfileStateCached" xml:space="preserve">
-    <value>Profile unavailable ({0}). Using the copy saved on {1}.</value>
+    <value>Profile unavailable. Using the copy saved on {1}. Reason: {0}</value>
   </data>
   <data name="ProfileStateUnavailable" xml:space="preserve">
     <value>Profile unavailable: {0}</value>

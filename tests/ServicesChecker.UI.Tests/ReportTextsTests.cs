@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Reflection;
 using FluentAssertions;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
 using ServicesChecker.Mcp;
 using ServicesChecker.UI.Resources;
+using ServicesChecker.UI.ViewModels;
 
 namespace ServicesChecker.UI.Tests;
 
@@ -56,6 +58,39 @@ public class ReportTextsTests
         var text = ReportTexts.HasText(code);
 
         text.Should().BeTrue($"code '{code}' needs a Message_ or Step_ resource entry");
+    }
+
+    [Fact]
+    public void ProfileStateCached_WithAReasonThatEndsWithAPeriod_HasNoDoubledPunctuation()
+    {
+        var text = string.Format(Strings.ProfileStateCached, "Could not find file 'team.json'.", "2026-01-01 10:00");
+
+        text.Should().Contain("Using the copy saved on 2026-01-01 10:00.").And.EndWith("'team.json'.")
+            .And.NotContain(".)");
+    }
+
+    [Fact]
+    public void ReportStepDuration_IsFormattedForTheEnglishInterface_WhateverTheSystemCulture()
+    {
+        var original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("pl-PL");
+        try
+        {
+            var report = new OperationReport
+            {
+                Operation = DeploymentCodes.DeployOperation,
+                Target = "App A",
+                Status = OperationStatus.Success
+            };
+            report.Steps.Add(new OperationStep(
+                DeploymentCodes.ServiceNotStarted, [], DateTimeOffset.Now, TimeSpan.FromMilliseconds(1500), StepResult.Success));
+
+            new ReportViewModel(report).Steps.Should().ContainSingle().Which.Should().Contain("1.5 s").And.NotContain("1,5");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     [Fact]
