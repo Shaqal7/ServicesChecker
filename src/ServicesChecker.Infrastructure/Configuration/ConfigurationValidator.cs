@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
@@ -72,6 +73,32 @@ public static class ConfigurationValidator
 
         return reasons;
     }
+
+    /// <summary>
+    /// Reasons a log file of the profile is rejected. The application may delete the file, so its path has to be
+    /// shown as it is resolved: absolute, without "." or ".." segments and without control or formatting characters
+    /// (bidirectional overrides can make a path read as another one). An empty path is left to the key check.
+    /// </summary>
+    public static List<string> ValidateLogFile(LogFileInfo logFile)
+    {
+        var reasons = new List<string>();
+        var path = logFile.FilePath;
+        if (string.IsNullOrWhiteSpace(path))
+            return reasons;
+
+        if (!Path.IsPathFullyQualified(path))
+            reasons.Add("filePath must be an absolute path (local or UNC)");
+        if (path.Split('\\', '/').Any(s => s is "." or ".."))
+            reasons.Add("filePath must not contain '.' or '..' segments");
+        if (path.Any(IsControlOrFormat))
+            reasons.Add("filePath must not contain control or formatting characters");
+        return reasons;
+    }
+
+    /// <summary>Characters that are invisible or change how the text around them is displayed.</summary>
+    public static bool IsControlOrFormat(char c) =>
+        char.IsControl(c) || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format
+            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     /// <summary>Reasons a package target is invalid, phrased to follow the word "target".</summary>
     public static List<string> ValidateTarget(string? target)

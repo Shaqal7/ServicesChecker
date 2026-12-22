@@ -72,7 +72,8 @@ public static class ConfigurationParser
             var content = new ProfileContent
             {
                 Services = ParseSection<ServiceInfo>(root, "services", file, "name", s => s.Name, (_, _) => [], problems),
-                LogFiles = ParseSection<LogFileInfo>(root, "logFiles", file, "filePath", l => l.FilePath, (_, _) => [], problems),
+                LogFiles = ParseSection<LogFileInfo>(root, "logFiles", file, "filePath", l => l.FilePath,
+                    (l, _) => ConfigurationValidator.ValidateLogFile(l), problems),
                 PackageSources = ParseSection<PackageSource>(root, "packageSources", file, "name", s => s.Name,
                     (s, raw) => ConfigurationValidator.ValidatePackageSource(s, raw), problems),
                 Deployments = ParseSection<Deployment>(root, "deployments", file, "name", d => d.Name, NormalizeAndValidateDeployment, problems)

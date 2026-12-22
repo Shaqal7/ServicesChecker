@@ -12,8 +12,8 @@ public sealed class LogFileDeletionConfirmation
         FilePaths = [.. files.Select(f => f.FilePath)];
         Title = string.Format(CultureInfo.CurrentCulture, Strings.ConfigConfirmDeleteTitle, files.Count);
         Lines = [.. files.Select(f => f.IsFromProfile
-            ? string.Format(CultureInfo.CurrentCulture, Strings.ConfigConfirmDeleteProfileLine, f.FilePath)
-            : f.FilePath)];
+            ? string.Format(CultureInfo.CurrentCulture, Strings.ConfigConfirmDeleteProfileLine, DisplayPath.Of(f.FilePath))
+            : DisplayPath.Of(f.FilePath))];
 
         var fromProfile = files.Count(f => f.IsFromProfile);
         if (fromProfile > 0)
@@ -28,7 +28,7 @@ public sealed class LogFileDeletionConfirmation
     public IReadOnlyList<string> FilePaths { get; }
     public string Title { get; }
 
-    /// <summary>One line per file; a file listed by the team profile is marked.</summary>
+    /// <summary>One line per file, as <see cref="DisplayPath.Of"/> shows it; a file listed by the team profile is marked.</summary>
     public IReadOnlyList<string> Lines { get; }
 
     /// <summary>How many of the files the team profile lists; null when none.</summary>

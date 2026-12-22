@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using ServicesChecker.Domain.Enums;
 using ServicesChecker.Infrastructure.Configuration;
@@ -208,6 +209,37 @@ public class ConfigurationParserTests
         result.Content.LogFiles.Select(l => l.FilePath).Should().Equal("D:\\logs\\a.log");
         result.Problems.Should().HaveCount(2);
         result.Problems.Should().OnlyContain(p => p.File == "profile.json" && p.Reason.Length > 0);
+    }
+
+    [Theory]
+    [InlineData(@"logs\a.log")]
+    [InlineData(@"\logs\a.log")]
+    [InlineData(@"D:\logs\x\..\..\victim.db")]
+    [InlineData(@"D:\logs\.\a.log")]
+    [InlineData("D:\\logs\\x\u202Egol.ppa\\a.log")]
+    [InlineData("D:\\logs\\a\u0007.log")]
+    public void ParseProfile_LogFilePathThatIsNotAPlainAbsolutePath_IsRejectedWithProblem(string path)
+    {
+        var json = $$"""{ "logFiles": [ { "filePath": {{JsonSerializer.Serialize(path)}}, "fileName": "a.log" }, { "filePath": "D:\\logs\\b.log" } ] }""";
+
+        var result = ConfigurationParser.ParseProfile(json, "profile.json");
+
+        result.Content!.LogFiles.Select(l => l.FilePath).Should().Equal(@"D:\logs\b.log");
+        result.Problems.Should().ContainSingle().Which.Reason.Should().Contain("filePath");
+    }
+
+    [Theory]
+    [InlineData(@"D:\Apps\AppB\logs\appB.log")]
+    [InlineData(@"\\server\logs\app.log")]
+    [InlineData(@"D:\logs\app..old.log")]
+    public void ParseProfile_PlainAbsoluteLogFilePath_IsAccepted(string path)
+    {
+        var json = $$"""{ "logFiles": [ { "filePath": {{JsonSerializer.Serialize(path)}} } ] }""";
+
+        var result = ConfigurationParser.ParseProfile(json, "profile.json");
+
+        result.Content!.LogFiles.Select(l => l.FilePath).Should().Equal(path);
+        result.Problems.Should().BeEmpty();
     }
 
     [Fact]

@@ -104,6 +104,32 @@ public class ConfigurationTabDeleteConfirmationTests
     }
 
     [Fact]
+    public async Task DeleteFromDisk_ProfilePathWithBidiCharactersAndDotDot_ShowsTheResolvedPathWithVisibleControls()
+    {
+        // Displayed raw, the right-to-left override makes the end of the line read "...\..\..\app.log".
+        const string crafted = "D:\\Apps\\AppA\\logs\\x\u202Egol.ppa\\..\\..\\victim.db";
+        _merged.ProfileLogFiles.Clear();
+        _merged.ProfileLogFiles.Add(new LogFileInfo { FilePath = crafted, FileName = "app.log" });
+        var viewModel = await CreateViewModelAsync();
+
+        await viewModel.DeleteFromDiskCommand.ExecuteAsync(viewModel.LogFiles.Single(l => l.IsFromProfile));
+
+        viewModel.DeletionConfirmation!.Lines.Should().Equal(@"D:\Apps\AppA\victim.db (from the team profile)");
+    }
+
+    [Fact]
+    public async Task DeleteAllFromDisk_PathWithFormatCharacters_ShowsThemAsCodePoints()
+    {
+        _merged.ProfileLogFiles.Clear();
+        _merged.ProfileLogFiles.Add(new LogFileInfo { FilePath = "D:\\Logs\\a\u202E\u200Bb.log", FileName = "b.log" });
+        var viewModel = await CreateViewModelAsync();
+
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+
+        viewModel.DeletionConfirmation!.Lines.Should().Contain(@"D:\Logs\a[U+202E][U+200B]b.log (from the team profile)");
+    }
+
+    [Fact]
     public async Task DeleteFromDisk_LocalItem_DeletesWithoutAQuestion()
     {
         var viewModel = await CreateViewModelAsync();
