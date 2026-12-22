@@ -229,6 +229,19 @@ public class ConfigurationParserTests
     }
 
     [Theory]
+    [InlineData("a\u202Egol.txt")]
+    [InlineData("a.log\n- forged")]
+    public void ParseProfile_LogFileNameWithControlOrFormattingCharacters_IsRejectedWithProblem(string name)
+    {
+        var json = $$"""{ "logFiles": [ { "filePath": "D:\\logs\\a.log", "fileName": {{JsonSerializer.Serialize(name)}} }, { "filePath": "D:\\logs\\b.log" } ] }""";
+
+        var result = ConfigurationParser.ParseProfile(json, "profile.json");
+
+        result.Content!.LogFiles.Should().ContainSingle().Which.FilePath.Should().Be(@"D:\logs\b.log");
+        result.Problems.Should().ContainSingle().Which.Reason.Should().Contain("fileName");
+    }
+
+    [Theory]
     [InlineData(@"D:\Apps\AppB\logs\appB.log")]
     [InlineData(@"\\server\logs\app.log")]
     [InlineData(@"D:\logs\app..old.log")]

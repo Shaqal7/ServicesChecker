@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using ServicesChecker.Infrastructure.Configuration;
 
 namespace ServicesChecker.UI.ViewModels;
@@ -24,15 +22,6 @@ internal static class DisplayPath
             full = path;
         }
 
-        var text = new StringBuilder(full.Length);
-        foreach (var c in full)
-        {
-            if (ConfigurationValidator.IsControlOrFormat(c))
-                text.Append(CultureInfo.InvariantCulture, $"[U+{(int)c:X4}]");
-            else
-                text.Append(c);
-        }
-
-        return text.ToString();
+        return DisplayText.Escape(full);
     }
 }

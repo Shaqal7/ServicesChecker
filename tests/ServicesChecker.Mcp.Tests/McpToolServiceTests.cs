@@ -3,6 +3,7 @@ using Moq;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
 using ServicesChecker.Infrastructure.Operations;
 using ServicesChecker.Mcp.Formatting;
 using ServicesChecker.Mcp.Tests.TestSupport;
@@ -82,6 +83,34 @@ public class McpToolServiceTests : IDisposable
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public async Task GetStatus_WritesControlAndFormattingCharactersOfEveryValueAsCodePoints()
+    {
+        // A right-to-left override and a line break that would start a forged list item.
+        const string Bad = "a\u202Eb\n- forged";
+        const string Shown = "a[U+202E]b[U+000A]- forged";
+        _harness.Configuration.Profile = new ProfileLoadResult { State = ProfileState.Loaded, Path = @"D:\profile " + Bad };
+        _harness.Configuration.PackagesRoot = @"D:\root " + Bad;
+        _harness.Configuration
+            .WithService("service " + Bad)
+            .WithLogFile("log " + Bad, @"D:\logs\" + Bad)
+            .WithLogFile(string.Empty, @"D:\logs\nameless " + Bad)
+            .WithSource("source " + Bad)
+            .WithDeployment("deployment " + Bad, "from " + Bad);
+        _harness.Configuration.Problems.Add(new ConfigProblem("packages.json", "entry " + Bad, "reason " + Bad));
+        _harness.Fetch.Setup(f => f.GetFetchedAsync("source " + Bad, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FetchedPackageInfo("source", "id", "version " + Bad, DateTimeOffset.Now, @"D:\Packages", true));
+
+        var result = await _harness.CreateService().GetStatusAsync();
+
+        result.IsError.Should().BeFalse();
+        var lines = result.Text.Split(Environment.NewLine);
+        lines.Should().OnlyContain(l => !l.Any(ConfigurationValidator.IsControlOrFormat) && !l.StartsWith("- forged"));
+        foreach (var value in new[] { "profile", "root", "service", "log", "nameless", "source", "version", "deployment", "from", "entry", "reason" })
+            result.Text.Should().Contain($"{value} {Shown}");
+        result.Text.Should().Contain(@"D:\logs\" + Shown);
     }
 
     [Fact]

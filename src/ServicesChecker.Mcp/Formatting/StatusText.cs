@@ -3,6 +3,7 @@ using System.Text;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
 
 namespace ServicesChecker.Mcp.Formatting;
 
@@ -10,7 +11,7 @@ namespace ServicesChecker.Mcp.Formatting;
 /// The English text of <c>get_status</c>: profile state, working folder, services and endpoints with their live
 /// status, log files (name and path only, never their content), package sources and deployments with the versions
 /// from the deploy state (no access to the sources), and rejected configuration entries. Each item shows where it
-/// comes from.
+/// comes from. Configured and reported values are written through <see cref="DisplayText.Escape"/>.
 /// </summary>
 internal static class StatusText
 {
@@ -27,8 +28,8 @@ internal static class StatusText
         var infos = Task.WhenAll(configuration.Deployments.Select(d => deployments.GetInfoAsync(d.Item.Name, cancellationToken)));
 
         var text = new StringBuilder();
-        text.AppendLine(ProfileLine(configuration.Profile));
-        text.AppendLine(configuration.PackagesRoot is { } root
+        AppendValueLine(text, ProfileLine(configuration.Profile));
+        AppendValueLine(text, configuration.PackagesRoot is { } root
             ? $"Working folder: {root}"
             : ReportTextFormatter.Text("PackagesRootMissing"));
 
@@ -135,8 +136,11 @@ internal static class StatusText
 
         text.AppendLine($"{header} ({items.Count}):");
         foreach (var item in items)
-            text.Append("- ").AppendLine(item);
+            AppendValueLine(text, "- " + item);
     }
+
+    /// <summary>Every line that carries a value goes through here: a value cannot break out of its line.</summary>
+    private static void AppendValueLine(StringBuilder text, string line) => text.AppendLine(DisplayText.Escape(line));
 
     private static string Origin(ItemOrigin origin) => origin switch
     {

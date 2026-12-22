@@ -77,11 +77,15 @@ public static class ConfigurationValidator
     /// <summary>
     /// Reasons a log file of the profile is rejected. The application may delete the file, so its path has to be
     /// shown as it is resolved: absolute, without "." or ".." segments and without control or formatting characters
-    /// (bidirectional overrides can make a path read as another one). An empty path is left to the key check.
+    /// (bidirectional overrides can make a path read as another one). An empty path is left to the key check. The
+    /// file name is the label of the entry and must not contain such characters either.
     /// </summary>
     public static List<string> ValidateLogFile(LogFileInfo logFile)
     {
         var reasons = new List<string>();
+        if (logFile.FileName?.Any(IsControlOrFormat) == true)
+            reasons.Add("fileName must not contain control or formatting characters");
+
         var path = logFile.FilePath;
         if (string.IsNullOrWhiteSpace(path))
             return reasons;

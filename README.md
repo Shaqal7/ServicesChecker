@@ -189,7 +189,7 @@ A profile is a JSON file with the optional sections `services`, `logFiles`, `pac
 - Profile entries cannot be removed in the application. To change one, add a local entry with the same key.
 - An invalid or duplicate entry is rejected with a reason; the others keep working.
 
-In the profile the service `type` is `windowsService` or `restEndpoint`; the `name` of a REST endpoint is its address. The local `services.json` accepts the same names (ignoring case) and also the numbers `0` (`windowsService`) and `1` (`restEndpoint`); the application writes numbers when it saves the file. An entry of `services.json` with an unknown value is rejected with a reason and stays in the file as written. A log file needs `filePath` and `fileName`. In the profile, `filePath` must be an absolute path without `.` or `..` segments and without control or formatting characters; any other entry is rejected with a reason. The deletion confirmation shows each file by its full path, with such characters written as `[U+XXXX]`.
+In the profile the service `type` is `windowsService` or `restEndpoint`; the `name` of a REST endpoint is its address. The local `services.json` accepts the same names (ignoring case) and also the numbers `0` (`windowsService`) and `1` (`restEndpoint`); the application writes numbers when it saves the file. An entry of `services.json` with an unknown value is rejected with a reason and stays in the file as written. A log file needs `filePath` and `fileName`. In the profile, `filePath` must be an absolute path without `.` or `..` segments, and neither `filePath` nor `fileName` may contain control or formatting characters; any other entry is rejected with a reason. The deletion confirmation shows each file by its full path, with such characters written as `[U+XXXX]`.
 
 ### Package sources and deployments
 
@@ -269,7 +269,7 @@ The server has the rights of the client process that starts it: controlling Wind
 
 | Tool | Arguments | Does |
 |---|---|---|
-| `get_status` | - | services and endpoints with status, log files (name and path, not their content), sources, deployments, profile state, rejected entries |
+| `get_status` | - | services and endpoints with status, log files (name and path, not their content), sources, deployments, profile state, rejected entries; control and formatting characters in values are written as `[U+XXXX]` |
 | `start_service`, `stop_service` | `name` | controls a configured Windows service; refused while a deployment that stops it is busy |
 | `fetch_packages` | `names` (optional), `force` | fetches the listed or all sources |
 | `deploy`, `update` | `name`, `force` | deploys, or fetches and deploys |
