@@ -311,6 +311,13 @@
                 <ScrollViewer>
                     <StackPanel Spacing="8">
                         <TextBlock Text="{Binding Confirmation.Title}" Classes="section" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Confirmation.InstallDirText}"
+                                   Classes="detail"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Confirmation.SourceText}"
+                                   Classes="detail"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding Confirmation.SourceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                         <TextBlock Text="{x:Static res:Strings.PackagesConfirmServices}"
                                    Classes="detail"
                                    IsVisible="{Binding Confirmation.HasServices, FallbackValue=False}"/>
@@ -324,6 +331,10 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <TextBlock Text="{Binding Confirmation.KillText}"
+                                   Classes="detail"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding Confirmation.KillText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                         <TextBlock Text="{Binding Confirmation.CommandText}"
                                    Classes="detail"
                                    IsVisible="{Binding Confirmation.CommandText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

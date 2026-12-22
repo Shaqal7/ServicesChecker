@@ -35,7 +35,9 @@ public class PackagesTabViewTests
         Texts(window).Should().Contain([Strings.PackagesSourcesHeader, Strings.PackagesDeploymentsHeader, "App A"]);
 
         await viewModel.Deployments.Single().DeployCommand.ExecuteAsync(null);
-        Texts(window).Should().Contain([Strings.PackagesConfirm, Strings.PackagesCancel, "Svc A"]);
+        var confirmation = viewModel.Confirmation!;
+        Texts(window).Should().Contain(
+            [Strings.PackagesConfirm, Strings.PackagesCancel, "Svc A", confirmation.InstallDirText]);
 
         await viewModel.ConfirmCommand.ExecuteAsync(null);
         Texts(window).Should().Contain("command says hello");

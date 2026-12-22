@@ -196,6 +196,69 @@ public class PackagesTabViewModelTests
         confirmation.CommandLine.Should().Contain(@"D:\Apps\migrate.exe").And.Contain("--all");
     }
 
+    [Theory]
+    [InlineData("installDir")]
+    [InlineData("killOnStopTimeout")]
+    [InlineData("excludeFiles")]
+    [InlineData("source")]
+    [InlineData("packagesRoot")]
+    public async Task Reload_ChangeOfWhatTheConfirmationAuthorizes_DismissesIt(string changed)
+    {
+        var tab = await ConfirmableTabAsync();
+        await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
+
+        ChangeConfiguration(changed);
+        await tab.RefreshCommand.ExecuteAsync(null);
+
+        tab.Confirmation.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Reload_UnchangedConfiguration_KeepsTheConfirmation()
+    {
+        var tab = await ConfirmableTabAsync();
+        await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
+        var shown = tab.Confirmation;
+
+        await tab.RefreshCommand.ExecuteAsync(null);
+
+        tab.Confirmation.Should().BeSameAs(shown);
+    }
+
+    [Theory]
+    [InlineData("deploy")]
+    [InlineData("update")]
+    [InlineData("rollback")]
+    public async Task Confirm_ConfigurationChangedSinceItWasShown_RunsNothing(string action)
+    {
+        var tab = await ConfirmableTabAsync();
+        await ExecuteAsync(tab.Deployments.Single(), action);
+
+        // No reload in between: a configuration file edited by hand raises no event.
+        ChangeConfiguration("installDir");
+        await tab.ConfirmCommand.ExecuteAsync(null);
+
+        VerifyNoOperation();
+        tab.ErrorMessage.Should().NotBeNullOrEmpty();
+        tab.Deployments.Single().InstallDir.Should().Be(@"D:\Other\App A");
+        tab.Deployments.Single().IsBusy.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Confirmation_ShowsTheInstallFolderTheSourceAndTheProcessesToKill()
+    {
+        var tab = await ConfirmableTabAsync();
+        ChangeConfiguration("killOnStopTimeout");
+        await tab.RefreshCommand.ExecuteAsync(null);
+
+        await tab.Deployments.Single().DeployCommand.ExecuteAsync(null);
+
+        var confirmation = tab.Confirmation!;
+        confirmation.InstallDirText.Should().Contain(@"D:\Apps\App A");
+        confirmation.SourceText.Should().Contain(@"\\server\builds\App A");
+        confirmation.KillText.Should().Contain("worker");
+    }
+
     [Fact]
     public async Task Confirmation_ForRollback_DoesNotMentionThePostDeployCommand()
     {
@@ -354,6 +417,43 @@ public class PackagesTabViewModelTests
         _harness.WithDeployment("App A", postDeploy: new PostDeployCommand { Command = @"D:\Apps\migrate.exe", Args = "--all" });
         _harness.Infos["App A"] = PackagesTabHarness.Info("App A");
         return await _harness.CreateAsync();
+    }
+
+    private async Task<ServicesChecker.UI.ViewModels.PackagesTabViewModel> ConfirmableTabAsync()
+    {
+        _harness.WithSource("App A");
+        return await DeploymentTabAsync();
+    }
+
+    /// <summary>Changes the configuration as a reload would see it: new objects with one difference.</summary>
+    private void ChangeConfiguration(string changed)
+    {
+        var deployment = _harness.DeploymentItems[0].Item;
+        var source = _harness.Sources[0].Item;
+        if (changed == "packagesRoot")
+        {
+            _harness.PackagesRoot = @"D:\OtherPackages";
+            return;
+        }
+
+        _harness.DeploymentItems[0] = new ConfigItem<Deployment>(
+            new Deployment
+            {
+                Name = deployment.Name,
+                From = deployment.From,
+                InstallDir = changed == "installDir" ? @"D:\Other\App A" : deployment.InstallDir,
+                StopServices = deployment.StopServices,
+                PostDeploy = deployment.PostDeploy,
+                KillOnStopTimeout = changed == "killOnStopTimeout" ? ["worker"] : deployment.KillOnStopTimeout,
+                ExcludeFiles = changed == "excludeFiles" ? ["app.config"] : deployment.ExcludeFiles
+            },
+            ItemOrigin.Local);
+        if (changed == "source")
+        {
+            _harness.Sources[0] = new ConfigItem<PackageSource>(
+                new PackageSource { Name = source.Name, Source = @"\\server\other\App A", Target = source.Target },
+                ItemOrigin.Local);
+        }
     }
 
     private static Task ExecuteAsync(ServicesChecker.UI.ViewModels.DeploymentItemViewModel item, string action) => action switch

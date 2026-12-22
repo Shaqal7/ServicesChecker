@@ -122,7 +122,7 @@ public partial class PackagesTabViewModel : ViewModelBase
             (row, entry) =>
             {
                 row.IsRootAvailable = rootAvailable;
-                row.Refresh(entry.Item, entry.Info);
+                row.Refresh(entry.Item, entry.Info, snapshot.Configuration);
             });
 
         ConfigurationProblems.Clear();
@@ -138,7 +138,7 @@ public partial class PackagesTabViewModel : ViewModelBase
 
         // A confirmation never stays on screen after what it lists has changed.
         if (Confirmation is { } pending
-            && (!Deployments.Contains(pending.Item) || !pending.Describes(new DeploymentConfirmation(pending.Item, pending.Action))))
+            && (!Deployments.Contains(pending.Item) || pending.Fingerprint != pending.Item.Fingerprint))
         {
             Confirmation = null;
         }
@@ -250,14 +250,22 @@ public partial class PackagesTabViewModel : ViewModelBase
 
         var name = confirmed.Item.Name;
         return RunAsync([confirmed.Item], new CancellationTokenSource(), async (progress, cancellationToken) =>
-        [
-            confirmed.Action switch
-            {
-                DeploymentAction.Update => await _deploymentService.UpdateAsync(name, confirmed.Force, progress, cancellationToken),
-                DeploymentAction.Deploy => await _deploymentService.DeployAsync(name, confirmed.Force, progress, cancellationToken),
-                _ => await _deploymentService.RollbackAsync(name, progress, cancellationToken)
-            }
-        ]);
+        {
+            // The service reads the configuration again: run only what was shown.
+            var configuration = await _configuration.GetAsync();
+            if (DeploymentConfirmation.FingerprintOf(configuration, name) != confirmed.Fingerprint)
+                return null;
+
+            return
+            [
+                confirmed.Action switch
+                {
+                    DeploymentAction.Update => await _deploymentService.UpdateAsync(name, confirmed.Force, progress, cancellationToken),
+                    DeploymentAction.Deploy => await _deploymentService.DeployAsync(name, confirmed.Force, progress, cancellationToken),
+                    _ => await _deploymentService.RollbackAsync(name, progress, cancellationToken)
+                }
+            ];
+        });
     }
 
     [RelayCommand]
@@ -268,12 +276,13 @@ public partial class PackagesTabViewModel : ViewModelBase
 
     /// <summary>
     /// Runs one operation for the given rows: they are busy until the tab is reloaded after it. Progress is
-    /// shown in the row named by its target, the reports in the report panel.
+    /// shown in the row named by its target, the reports in the report panel. An operation that returns null did
+    /// not run because the configuration is no longer the confirmed one.
     /// </summary>
     private async Task RunAsync(
         IReadOnlyList<PackageItemViewModel> rows,
         CancellationTokenSource cancellation,
-        Func<IProgress<OperationProgress>, CancellationToken, Task<List<OperationReport>>> operation)
+        Func<IProgress<OperationProgress>, CancellationToken, Task<List<OperationReport>?>> operation)
     {
         ClearError();
         foreach (var row in rows)
@@ -291,10 +300,18 @@ public partial class PackagesTabViewModel : ViewModelBase
         var reports = new List<OperationReport>();
         try
         {
-            reports = await Task.Run(() => operation(progress, cancellation.Token));
-            Reports.Clear();
-            foreach (var report in reports)
-                Reports.Add(new ReportViewModel(report));
+            var result = await Task.Run(() => operation(progress, cancellation.Token));
+            if (result is null)
+            {
+                SetError(Strings.PackagesConfirmationOutdated);
+            }
+            else
+            {
+                reports = result;
+                Reports.Clear();
+                foreach (var report in reports)
+                    Reports.Add(new ReportViewModel(report));
+            }
         }
         catch (Exception ex)
         {

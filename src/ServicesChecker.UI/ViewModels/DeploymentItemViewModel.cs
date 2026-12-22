@@ -39,13 +39,22 @@ public partial class DeploymentItemViewModel : PackageItemViewModel
     /// <summary>The configuration the row was loaded from.</summary>
     public Deployment Configuration { get; private set; } = new();
 
+    /// <summary>Where the package source of the deployment copies from; null when the source is not configured.</summary>
+    public string? SourceLocation { get; private set; }
+
+    /// <summary>See <see cref="DeploymentConfirmation.FingerprintOf(Deployment, PackageSource?, string?)"/>.</summary>
+    public string Fingerprint { get; private set; } = string.Empty;
+
     public IAsyncRelayCommand UpdateCommand { get; }
     public IAsyncRelayCommand DeployCommand { get; }
     public IAsyncRelayCommand RollbackCommand { get; }
 
-    internal void Refresh(ConfigItem<Deployment> item, DeploymentInfo? info)
+    internal void Refresh(ConfigItem<Deployment> item, DeploymentInfo? info, MergedConfiguration configuration)
     {
         Configuration = item.Item;
+        var source = DeploymentConfirmation.SourceOf(configuration, item.Item);
+        SourceLocation = source?.Source;
+        Fingerprint = DeploymentConfirmation.FingerprintOf(item.Item, source, configuration.PackagesRoot);
         OriginText = OriginTexts.For(item.Origin);
         InstallDir = item.Item.InstallDir;
         DeployedVersion = Version(info?.DeployedVersion, info?.DeployedAt);

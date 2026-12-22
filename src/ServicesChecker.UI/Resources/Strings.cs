@@ -161,6 +161,17 @@ public static class Strings
     /// <summary>Format with arguments: command line.</summary>
     public static string PackagesConfirmCommand => Get(nameof(PackagesConfirmCommand));
 
+    /// <summary>Format with arguments: folder.</summary>
+    public static string PackagesConfirmInstallDir => Get(nameof(PackagesConfirmInstallDir));
+
+    /// <summary>Format with arguments: source location.</summary>
+    public static string PackagesConfirmSource => Get(nameof(PackagesConfirmSource));
+
+    /// <summary>Format with arguments: process names.</summary>
+    public static string PackagesConfirmKill => Get(nameof(PackagesConfirmKill));
+
+    public static string PackagesConfirmationOutdated => Get(nameof(PackagesConfirmationOutdated));
+
     public static string PackagesConfirmForce => Get(nameof(PackagesConfirmForce));
 
     /// <summary>Format with arguments: operation, item name.</summary>
