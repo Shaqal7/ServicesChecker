@@ -11,7 +11,7 @@ namespace ServicesChecker.Mcp;
 /// <item>is refused once the server shuts down (<see cref="McpCallTracker"/>), and otherwise keeps the process alive until it ends;</item>
 /// <item>reloads the merged configuration (profile included) first;</item>
 /// <item>accepts only names from that configuration (an unknown name is a tool error listing the available names, nothing runs);</item>
-/// <item>is appended to the operation log as <c>mcp:&lt;tool&gt;</c> with its arguments and status. Fetch, deploy, update
+/// <item>is appended to the operation log as <c>mcp:&lt;tool&gt;</c> with its arguments and status, a cancelled call too. Fetch, deploy, update
 /// and rollback log their own full report as well; the tool call entry does not repeat it.</item>
 /// </list>
 /// Operations that change something get a token that cannot be cancelled: a client that ends the session does not
@@ -215,7 +215,14 @@ public sealed class McpToolService
                 var configuration = await _configuration.GetAsync(refreshProfile: true, cancellationToken);
                 outcome = await body(configuration);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException)
+            {
+                // A cancelled call is logged too; the cancellation itself goes back to the MCP library.
+                var cancelled = new OperationMessage(DeploymentCodes.Cancelled, []);
+                await LogCallAsync(tool, target, arguments, started, Outcome.Error(ReportTextFormatter.Message(cancelled), cancelled));
+                throw;
+            }
+            catch (Exception ex)
             {
                 outcome = Outcome.Error(ReportTextFormatter.Message(new OperationMessage(DeploymentCodes.UnexpectedError, ex.Message)));
             }

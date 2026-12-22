@@ -377,6 +377,28 @@ public class McpToolServiceTests : IDisposable
         entries[2].Status.Should().Be(OperationStatus.Success);
     }
 
+    [Fact]
+    public async Task CancelledToolCall_IsStillLoggedAsCancelled()
+    {
+        _harness.Configuration.WithService("AppA Service");
+        using var cancellation = new CancellationTokenSource();
+        _harness.Services.Setup(s => s.GetStatusAsync("AppA Service", It.IsAny<CancellationToken>()))
+            .Returns<string, CancellationToken>((_, token) =>
+            {
+                cancellation.Cancel();
+                token.ThrowIfCancellationRequested();
+                return Task.FromResult(ServiceStatus.Running);
+            });
+
+        var act = () => _harness.CreateService().GetStatusAsync(cancellation.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        var entry = _harness.Recorded.Reports.Should().ContainSingle().Subject;
+        entry.Operation.Should().Be("mcp:get_status");
+        entry.Status.Should().Be(OperationStatus.Failed);
+        entry.Errors.Should().ContainSingle().Which.Code.Should().Be(DeploymentCodes.Cancelled);
+    }
+
     // Shutdown
 
     [Fact]
