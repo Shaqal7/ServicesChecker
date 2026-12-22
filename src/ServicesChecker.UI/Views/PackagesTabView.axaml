@@ -100,9 +100,11 @@
                         <TextBlock Text="{x:Static res:Strings.PackagesSourcesHeader}"
                                    Classes="section"
                                    VerticalAlignment="Center"
+                                   IsVisible="{Binding Sources.Count}"
                                    Margin="0,0,16,0"/>
                         <Button Content="{x:Static res:Strings.PackagesFetchAll}"
                                 Command="{Binding FetchAllCommand}"
+                                IsVisible="{Binding Sources.Count}"
                                 Margin="0,0,8,0"/>
                         <Button Content="{x:Static res:Strings.PackagesCancel}"
                                 Command="{Binding CancelFetchAllCommand}"
@@ -110,6 +112,7 @@
                                 Margin="0,0,8,0"/>
                         <CheckBox Content="{x:Static res:Strings.PackagesForce}"
                                   IsChecked="{Binding ForceFetch}"
+                                  IsVisible="{Binding Sources.Count}"
                                   Margin="0,0,8,0"/>
                         <Button Content="{x:Static res:Strings.PackagesRefresh}"
                                 Command="{Binding RefreshCommand}"/>
@@ -152,7 +155,9 @@
                     </ItemsControl>
 
                     <!-- Deployments -->
-                    <TextBlock Text="{x:Static res:Strings.PackagesDeploymentsHeader}" Classes="section"/>
+                    <TextBlock Text="{x:Static res:Strings.PackagesDeploymentsHeader}"
+                               Classes="section"
+                               IsVisible="{Binding Deployments.Count}"/>
 
                     <ItemsControl ItemsSource="{Binding Deployments}">
                         <ItemsControl.ItemTemplate>

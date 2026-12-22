@@ -45,6 +45,23 @@ public class PackagesTabViewTests
     }
 
     [AvaloniaFact]
+    public async Task View_WithoutAnyEntries_ShowsOnlyTheInstructionAndRefresh()
+    {
+        var viewModel = await new PackagesTabHarness().CreateAsync();
+        var window = new Window { Width = 800, Height = 600 };
+        window.Styles.Add(new FluentTheme());
+        window.Content = new PackagesTabView { DataContext = viewModel };
+        window.Show();
+
+        var texts = Texts(window);
+
+        texts.Should().Contain(Strings.PackagesEmpty).And.Contain(Strings.PackagesRefresh);
+        texts.Should().NotContain([Strings.PackagesSourcesHeader, Strings.PackagesDeploymentsHeader,
+            Strings.PackagesFetchAll, Strings.PackagesForce]);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Operation_RunsOffTheUiThreadAndUpdatesTheViewModelOnIt()
     {
         var harness = new PackagesTabHarness().WithSource("App A");
