@@ -39,6 +39,34 @@ public class Sc1ViewSmokeTests
     }
 
     [AvaloniaFact]
+    public async Task ConfigurationTabView_ShowsTheDeletionQuestionWithItsButtons()
+    {
+        var settings = new Mock<ISettingsRepository>();
+        settings.Setup(x => x.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        var logs = new Mock<ILogFileRepository>();
+        logs.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<LogFileInfo> { new() { FilePath = @"D:\Apps\AppA\app.log", FileName = "app.log" } });
+        var files = new Mock<IFileSystemService>();
+        files.Setup(x => x.FileExists(It.IsAny<string>())).Returns(true);
+        var viewModel = new ConfigurationTabViewModel(logs.Object, files.Object,
+            new FakeMergedConfiguration(logFiles: logs.Object), settings.Object, Mock.Of<IEnvironmentVariables>());
+        await Wait.UntilAsync(() => !viewModel.IsBusy && viewModel.LogFiles.Count == 1);
+        var view = new ConfigurationTabView { DataContext = viewModel };
+        var window = new Window { Content = view };
+        window.Show();
+        var overlay = view.FindControl<Border>("DeletionConfirmationOverlay")!;
+        overlay.IsVisible.Should().BeFalse();
+
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        window.UpdateLayout();
+
+        overlay.IsVisible.Should().BeTrue();
+        overlay.GetVisualDescendants().OfType<Button>().Select(b => b.Command)
+            .Should().Contain([viewModel.ConfirmDeletionCommand, viewModel.CancelDeletionCommand]);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task StatisticsTabView_LoadsWhenDockerIsHidden()
     {
         var feature = new Mock<IDockerFeatureService>();

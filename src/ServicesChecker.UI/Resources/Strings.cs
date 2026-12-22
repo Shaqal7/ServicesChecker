@@ -227,6 +227,19 @@ public static class Strings
 
     public static string Message_cancelled => Get(nameof(Message_cancelled));
 
+    /// <summary>Format with arguments: file count.</summary>
+    public static string ConfigConfirmDeleteTitle => Get(nameof(ConfigConfirmDeleteTitle));
+
+    /// <summary>Format with arguments: file count.</summary>
+    public static string ConfigConfirmDeleteProfileCount => Get(nameof(ConfigConfirmDeleteProfileCount));
+
+    /// <summary>Format with arguments: path.</summary>
+    public static string ConfigConfirmDeleteProfileLine => Get(nameof(ConfigConfirmDeleteProfileLine));
+
+    public static string ConfigConfirmDelete => Get(nameof(ConfigConfirmDelete));
+
+    public static string ConfigCancelDelete => Get(nameof(ConfigCancelDelete));
+
     /// <summary>A text looked up by a key built at run time (report codes); null when there is none.</summary>
     public static string? Find(string name) => Manager.GetString(name, CultureInfo.CurrentUICulture);
 

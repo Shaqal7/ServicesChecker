@@ -142,7 +142,7 @@ While an operation started on this tab runs, closing the window asks whether to 
 
 1. **Add Log Files**: Click "Browse" to add log file paths to monitor
 2. **Track Status**: See if files exist or are missing with visual indicators
-3. **Delete Files**: Remove files from disk with the delete action. This also works for log files listed by the profile, and **Delete All From Disk** includes them.
+3. **Delete Files**: Remove files from disk with the delete action. This also works for log files listed by the profile. **Delete All From Disk**, and deleting a file listed by the profile, first show the files and ask for confirmation.
 4. **Team profile and settings**: Set the profile file, the working folder for package downloads and the Docker mode, then **Save settings**. **Refresh profile** reads the profile again. The profile state and rejected configuration entries are shown here.
 
 ### Statistics Tab

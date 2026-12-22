@@ -53,6 +53,10 @@ public partial class ConfigurationTabViewModel : ViewModelBase
     [ObservableProperty]
     private DockerModeOption _selectedDockerModeOption;
 
+    /// <summary>The deletion from disk waiting for the user's confirmation; null when there is none.</summary>
+    [ObservableProperty]
+    private LogFileDeletionConfirmation? _deletionConfirmation;
+
     public IReadOnlyList<DockerModeOption> DockerModeOptions { get; } =
     [
         new(DockerMode.Auto, Strings.DockerModeAuto),
@@ -366,21 +370,58 @@ public partial class ConfigurationTabViewModel : ViewModelBase
             logFile, replaced is not null ? ItemOrigin.LocalOverride : ItemOrigin.Local));
     }
 
+    /// <summary>Asks before deleting every existing file of the list; see <see cref="ConfirmDeletionAsync"/>.</summary>
     [RelayCommand]
-    private async Task DeleteAllFromDiskAsync()
+    private void DeleteAllFromDisk()
     {
-        if (LogFiles.Count == 0) return;
+        var existing = LogFiles.Where(lf => lf.Exists).ToList();
+        if (existing.Count > 0)
+            DeletionConfirmation = new LogFileDeletionConfirmation(existing, deleteAll: true);
+    }
 
+    /// <summary>
+    /// Deletes a local log file at once. A file listed by the team profile is deleted only after a confirmation,
+    /// because the user did not choose its path.
+    /// </summary>
+    [RelayCommand]
+    private async Task DeleteFromDiskAsync(LogFileItemViewModel? logFile)
+    {
+        if (logFile == null || !logFile.Exists) return;
+
+        if (logFile.IsFromProfile)
+        {
+            DeletionConfirmation = new LogFileDeletionConfirmation([logFile], deleteAll: false);
+            return;
+        }
+
+        await DeleteFilesAsync([logFile.FilePath], "Failed to delete file");
+    }
+
+    [RelayCommand]
+    private async Task ConfirmDeletionAsync()
+    {
+        var confirmed = DeletionConfirmation;
+        DeletionConfirmation = null;
+        if (confirmed is null) return;
+
+        // Exactly the listed files, even if the list was reloaded while the question was on screen.
+        await DeleteFilesAsync(confirmed.FilePaths,
+            confirmed.DeleteAll ? "Failed to delete all log files" : "Failed to delete file");
+    }
+
+    [RelayCommand]
+    private void CancelDeletion() => DeletionConfirmation = null;
+
+    private async Task DeleteFilesAsync(IReadOnlyList<string> filePaths, string failure)
+    {
         try
         {
             IsBusy = true;
             ClearError();
 
-            // Delete all existing files from disk
-            var filesToDelete = LogFiles.Where(lf => lf.Exists).ToList();
-            foreach (var logFile in filesToDelete)
+            foreach (var filePath in filePaths)
             {
-                await _fileSystemService.DeleteFileAsync(logFile.FilePath);
+                await _fileSystemService.DeleteFileAsync(filePath);
             }
 
             // Refresh the list to update status
@@ -388,30 +429,7 @@ public partial class ConfigurationTabViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            SetError($"Failed to delete all log files: {ex.Message}");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task DeleteFromDiskAsync(LogFileItemViewModel? logFile)
-    {
-        if (logFile == null || !logFile.Exists) return;
-
-        try
-        {
-            IsBusy = true;
-            await _fileSystemService.DeleteFileAsync(logFile.FilePath);
-
-            // Refresh the list to update status
-            await LoadLogFilesAsync();
-        }
-        catch (Exception ex)
-        {
-            SetError($"Failed to delete file: {ex.Message}");
+            SetError($"{failure}: {ex.Message}");
         }
         finally
         {

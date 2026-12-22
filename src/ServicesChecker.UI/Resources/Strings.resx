@@ -510,4 +510,19 @@
   <data name="Step_fileNoTotal" xml:space="preserve">
     <value>File {1}: {0}</value>
   </data>
+  <data name="ConfigConfirmDeleteTitle" xml:space="preserve">
+    <value>Delete these files from disk ({0})? This cannot be undone.</value>
+  </data>
+  <data name="ConfigConfirmDeleteProfileCount" xml:space="preserve">
+    <value>Listed by the team profile: {0}. Their paths are set by the profile, not by you.</value>
+  </data>
+  <data name="ConfigConfirmDeleteProfileLine" xml:space="preserve">
+    <value>{0} (from the team profile)</value>
+  </data>
+  <data name="ConfigConfirmDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="ConfigCancelDelete" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
 </root>

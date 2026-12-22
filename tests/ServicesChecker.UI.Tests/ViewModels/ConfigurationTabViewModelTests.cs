@@ -433,7 +433,8 @@ public class ConfigurationTabViewModelTests
         viewModel.LogFiles.Should().HaveCount(3);
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         _mockFileSystemService.Verify(x => x.DeleteFileAsync(
@@ -453,7 +454,8 @@ public class ConfigurationTabViewModelTests
         viewModel.LogFiles.Should().BeEmpty();
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         _mockFileSystemService.Verify(x => x.DeleteFileAsync(
@@ -483,7 +485,8 @@ public class ConfigurationTabViewModelTests
             .Returns(Task.CompletedTask);
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         wasBusyDuringOperation.Should().BeTrue();
@@ -510,7 +513,8 @@ public class ConfigurationTabViewModelTests
         await Task.Delay(200); // Allow initialization
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         viewModel.ErrorMessage.Should().NotBeNullOrEmpty();
@@ -536,7 +540,8 @@ public class ConfigurationTabViewModelTests
         viewModel.ErrorMessage = "Previous error";
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         viewModel.ErrorMessage.Should().BeNull(); // Should be cleared on success
@@ -561,7 +566,8 @@ public class ConfigurationTabViewModelTests
         await Task.Delay(200); // Allow initialization
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         _mockFileSystemService.Verify(x => x.DeleteFileAsync(
