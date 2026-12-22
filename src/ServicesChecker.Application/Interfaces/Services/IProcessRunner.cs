@@ -21,18 +21,24 @@ public interface IProcessRunner
     Task<CommandRunResult> RunAsync(CommandRequest request, CancellationToken cancellationToken = default);
 }
 
-/// <summary>A command to run: absolute executable, argument string, working directory and limits.</summary>
+/// <summary>
+/// A command to run: absolute executable, argument string, working directory and limits: the last
+/// <paramref name="MaxOutputLines"/> lines are kept, each cut to <paramref name="MaxOutputLineLength"/> characters
+/// plus a cut marker.
+/// </summary>
 public sealed record CommandRequest(
     string FileName,
     string? Arguments,
     string WorkingDirectory,
     TimeSpan Timeout,
-    int MaxOutputLines = 200);
+    int MaxOutputLines = 200,
+    int MaxOutputLineLength = 500);
 
 /// <summary>
 /// Outcome of <see cref="IProcessRunner.RunAsync"/>. <see cref="Output"/> holds the last lines of standard
 /// output and standard error in the order they arrived.
 /// </summary>
+/// <param name="OutputTruncated">Whether earlier lines were left out or a line was cut.</param>
 /// <param name="ExitCode">Exit code; null when the process did not start or was killed.</param>
 /// <param name="StartError">Why the process did not start; null when it started.</param>
 public sealed record CommandRunResult(

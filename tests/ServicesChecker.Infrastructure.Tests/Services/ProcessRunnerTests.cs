@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using FluentAssertions;
 using ServicesChecker.Application.Interfaces.Services;
+using ServicesChecker.Infrastructure.Operations;
 using ServicesChecker.Infrastructure.Services;
 using ServicesChecker.Infrastructure.Tests.TestSupport;
 
@@ -31,6 +32,16 @@ public class ProcessRunnerTests
 
         result.ExitCode.Should().Be(0);
         result.Output.Should().Equal("three", "four");
+        result.OutputTruncated.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RunAsync_LineLongerThanTheLimit_IsCutWithTheMarker()
+    {
+        var result = await _runner.RunAsync(Request("exit x 0 abcdefghijkl short") with { MaxOutputLineLength = 5 });
+
+        result.ExitCode.Should().Be(0);
+        result.Output.Should().Equal("abcde" + LineDiff.CutMarker, "short");
         result.OutputTruncated.Should().BeTrue();
     }
 

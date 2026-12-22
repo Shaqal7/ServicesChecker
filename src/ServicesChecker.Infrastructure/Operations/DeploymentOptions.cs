@@ -12,6 +12,9 @@ public sealed class DeploymentOptions
     /// <summary>Lines of the post-deploy command output kept in the report (the last ones).</summary>
     public int MaxOutputLines { get; init; } = 200;
 
+    /// <summary>Characters of one line of the post-deploy command output kept in the report (as for a difference line).</summary>
+    public int MaxOutputLineLength { get; init; } = 500;
+
     /// <summary>Lines of a compared file difference kept in the report.</summary>
     public int MaxDiffLines { get; init; } = 100;
 

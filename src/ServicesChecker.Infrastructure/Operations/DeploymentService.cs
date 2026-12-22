@@ -877,7 +877,8 @@ public sealed class DeploymentService : IDeploymentService
     {
         run.Begin(DeploymentCodes.StepPostDeploy, command.Command, command.Args ?? string.Empty);
         var result = await _processes.RunAsync(new CommandRequest(
-            command.Command, command.Args, deployment.InstallDir, TimeSpan.FromSeconds(command.TimeoutSeconds), _options.MaxOutputLines),
+            command.Command, command.Args, deployment.InstallDir, TimeSpan.FromSeconds(command.TimeoutSeconds),
+            _options.MaxOutputLines, _options.MaxOutputLineLength),
             CancellationToken.None);
         run.Report.CommandOutput.AddRange(result.Output);
 

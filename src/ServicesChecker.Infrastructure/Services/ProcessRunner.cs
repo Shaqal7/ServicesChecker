@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using ServicesChecker.Application.Interfaces.Services;
+using ServicesChecker.Infrastructure.Operations;
 
 namespace ServicesChecker.Infrastructure.Services;
 
@@ -63,7 +64,7 @@ public sealed class ProcessRunner : IProcessRunner
     public async Task<CommandRunResult> RunAsync(CommandRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var output = new LastLines(Math.Max(1, request.MaxOutputLines));
+        var output = new LastLines(Math.Max(1, request.MaxOutputLines), Math.Max(1, request.MaxOutputLineLength));
         var outputDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var errorDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -155,8 +156,11 @@ public sealed class ProcessRunner : IProcessRunner
         }
     }
 
-    /// <summary>The last lines of the output and error streams, in arrival order.</summary>
-    private sealed class LastLines(int capacity)
+    /// <summary>
+    /// The last lines of the output and error streams, in arrival order; a line longer than <paramref name="maxLength"/>
+    /// is cut to it plus <see cref="LineDiff.CutMarker"/>, like a line of a file difference.
+    /// </summary>
+    private sealed class LastLines(int capacity, int maxLength)
     {
         private readonly Queue<string> _lines = new();
         private readonly Lock _gate = new();
@@ -169,6 +173,12 @@ public sealed class ProcessRunner : IProcessRunner
                 if (_lines.Count == capacity)
                 {
                     _lines.Dequeue();
+                    _truncated = true;
+                }
+
+                if (line.Length > maxLength)
+                {
+                    line = string.Concat(line.AsSpan(0, maxLength), LineDiff.CutMarker);
                     _truncated = true;
                 }
 

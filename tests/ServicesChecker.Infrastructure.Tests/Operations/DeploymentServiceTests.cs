@@ -339,6 +339,19 @@ public class DeploymentServiceTests : IDisposable
         BackupDirectories().Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Deploy_PostDeployOutputLineLongerThanTheDiffLineLimit_IsCutInTheReport()
+    {
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        var longLine = new string('a', 600);
+        D.PostDeploy = new PostDeployCommand { Command = HelperProcess.ExecutablePath, Args = $"exit x 0 {longLine} short" };
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success);
+        report.CommandOutput.Should().Equal(new string('a', 500) + LineDiff.CutMarker, "short");
+    }
+
     // ---- S18 post-deploy command fails ----------------------------------------------------------------
 
     [Fact]
