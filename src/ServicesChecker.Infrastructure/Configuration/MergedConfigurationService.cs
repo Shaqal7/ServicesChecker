@@ -40,7 +40,8 @@ public sealed class MergedConfigurationService : IMergedConfigurationService
         var profile = await GetProfileAsync(refreshProfile, cancellationToken);
         problems.AddRange(profile.Problems);
 
-        var services = await ReadLocalAsync(ConfigurationFiles.Services, _services.GetAllAsync, problems, cancellationToken);
+        var services = await ReadLocalAsync(ConfigurationFiles.Services,
+            token => ReadLocalServicesAsync(problems, token), problems, cancellationToken);
         var (keptServices, serviceProblems) = ConfigurationValidator.FilterLocal(
             services, "services", ConfigurationFiles.Services, "name", s => s.Name);
         problems.AddRange(serviceProblems);
@@ -64,6 +65,14 @@ public sealed class MergedConfigurationService : IMergedConfigurationService
 
         return ConfigurationMerger.Merge(
             profile, keptServices, keptLogFiles, packages.PackageSources, packages.Deployments, packagesRoot, problems);
+    }
+
+    /// <summary>Reads the local services and reports the entries the repository had to leave out.</summary>
+    private async Task<IReadOnlyList<ServiceInfo>> ReadLocalServicesAsync(List<ConfigProblem> problems, CancellationToken cancellationToken)
+    {
+        var services = await _services.GetAllAsync(cancellationToken);
+        problems.AddRange(await _services.GetRejectedEntriesAsync(cancellationToken) ?? []);
+        return services;
     }
 
     private async Task<ProfileLoadResult> GetProfileAsync(bool refresh, CancellationToken cancellationToken)

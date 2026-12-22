@@ -189,7 +189,7 @@ A profile is a JSON file with the optional sections `services`, `logFiles`, `pac
 - Profile entries cannot be removed in the application. To change one, add a local entry with the same key.
 - An invalid or duplicate entry is rejected with a reason; the others keep working.
 
-In the profile the service `type` is `windowsService` or `restEndpoint`; the `name` of a REST endpoint is its address. The local `services.json` stores the type as a number (`0` or `1`). A log file needs `filePath` and `fileName`.
+In the profile the service `type` is `windowsService` or `restEndpoint`; the `name` of a REST endpoint is its address. The local `services.json` accepts the same names (ignoring case) and also the numbers `0` (`windowsService`) and `1` (`restEndpoint`); the application writes numbers when it saves the file. An entry of `services.json` with an unknown value is rejected with a reason and stays in the file as written. A log file needs `filePath` and `fileName`.
 
 ### Package sources and deployments
 
