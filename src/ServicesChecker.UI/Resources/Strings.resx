@@ -105,4 +105,385 @@
   <data name="DockerStatisticsHidden" xml:space="preserve">
     <value>Docker statistics are hidden because Docker is turned off or not installed. Change the Docker setting in the Configuration tab.</value>
   </data>
+  <data name="PackagesTabHeader" xml:space="preserve">
+    <value>Packages</value>
+  </data>
+  <data name="PackagesSourcesHeader" xml:space="preserve">
+    <value>Package sources</value>
+  </data>
+  <data name="PackagesDeploymentsHeader" xml:space="preserve">
+    <value>Deployments</value>
+  </data>
+  <data name="PackagesFetch" xml:space="preserve">
+    <value>Fetch</value>
+  </data>
+  <data name="PackagesFetchAll" xml:space="preserve">
+    <value>Fetch all</value>
+  </data>
+  <data name="PackagesUpdate" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="PackagesDeploy" xml:space="preserve">
+    <value>Deploy</value>
+  </data>
+  <data name="PackagesRollback" xml:space="preserve">
+    <value>Roll back</value>
+  </data>
+  <data name="PackagesCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="PackagesConfirm" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="PackagesForce" xml:space="preserve">
+    <value>Force</value>
+  </data>
+  <data name="PackagesRefresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="PackagesCloseReport" xml:space="preserve">
+    <value>Close report</value>
+  </data>
+  <data name="PackagesReportHeader" xml:space="preserve">
+    <value>Last operation</value>
+  </data>
+  <data name="PackagesEmpty" xml:space="preserve">
+    <value>No packages configured. Add packageSources and deployments to packages.json next to the application or to the team profile.</value>
+  </data>
+  <data name="PackagesRootMissing" xml:space="preserve">
+    <value>The working folder is not set. Set it on the Configuration tab to fetch and deploy packages.</value>
+  </data>
+  <data name="PackagesSourceLabel" xml:space="preserve">
+    <value>Source</value>
+  </data>
+  <data name="PackagesInstallDirLabel" xml:space="preserve">
+    <value>Install folder</value>
+  </data>
+  <data name="PackagesDeployedLabel" xml:space="preserve">
+    <value>Deployed</value>
+  </data>
+  <data name="PackagesFetchedLabel" xml:space="preserve">
+    <value>Fetched</value>
+  </data>
+  <data name="PackagesNewer" xml:space="preserve">
+    <value>Newer package fetched</value>
+  </data>
+  <data name="PackagesNeedsRollback" xml:space="preserve">
+    <value>An earlier run did not finish. Roll back first.</value>
+  </data>
+  <data name="PackagesNotFetched" xml:space="preserve">
+    <value>Not fetched yet</value>
+  </data>
+  <data name="PackagesFolderMissing" xml:space="preserve">
+    <value>The fetched folder is missing</value>
+  </data>
+  <data name="PackagesFetchedAt" xml:space="preserve">
+    <value>Fetched {0}</value>
+  </data>
+  <data name="PackagesNoValue" xml:space="preserve">
+    <value>-</value>
+  </data>
+  <data name="PackagesOperationRunning" xml:space="preserve">
+    <value>Working...</value>
+  </data>
+  <data name="PackagesOperationFailed" xml:space="preserve">
+    <value>The operation failed: {0}</value>
+  </data>
+  <data name="PackagesLoadFailed" xml:space="preserve">
+    <value>Failed to load packages: {0}</value>
+  </data>
+  <data name="PackagesConfirmDeploy" xml:space="preserve">
+    <value>Deploy {0}?</value>
+  </data>
+  <data name="PackagesConfirmUpdate" xml:space="preserve">
+    <value>Update {0} (fetch and deploy)?</value>
+  </data>
+  <data name="PackagesConfirmRollback" xml:space="preserve">
+    <value>Restore the previous installation of {0}?</value>
+  </data>
+  <data name="PackagesConfirmServices" xml:space="preserve">
+    <value>These services will be stopped:</value>
+  </data>
+  <data name="PackagesConfirmNoServices" xml:space="preserve">
+    <value>No services are stopped.</value>
+  </data>
+  <data name="PackagesConfirmCommand" xml:space="preserve">
+    <value>Command run after the files are copied: {0}</value>
+  </data>
+  <data name="PackagesConfirmForce" xml:space="preserve">
+    <value>Force is on: the package is processed even when it is up to date.</value>
+  </data>
+  <data name="ReportTitle" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="ReportErrorsHeader" xml:space="preserve">
+    <value>Errors</value>
+  </data>
+  <data name="ReportWarningsHeader" xml:space="preserve">
+    <value>Warnings</value>
+  </data>
+  <data name="ReportStepsHeader" xml:space="preserve">
+    <value>Steps</value>
+  </data>
+  <data name="ReportDifferencesHeader" xml:space="preserve">
+    <value>Files that differ (not overwritten)</value>
+  </data>
+  <data name="ReportOutputHeader" xml:space="preserve">
+    <value>Command output</value>
+  </data>
+  <data name="ReportStepLine" xml:space="preserve">
+    <value>{0} - {1} ({2} s)</value>
+  </data>
+  <data name="ReportDifferenceHeader" xml:space="preserve">
+    <value>{0}: package {1}, installed {2}</value>
+  </data>
+  <data name="ReportDifferenceBinary" xml:space="preserve">
+    <value>Binary file: no line difference.</value>
+  </data>
+  <data name="ReportDifferenceTruncated" xml:space="preserve">
+    <value>(difference shortened)</value>
+  </data>
+  <data name="UpdateBlockedByOperation" xml:space="preserve">
+    <value>Update postponed: a package operation is running. Try again when it has finished.</value>
+  </data>
+  <data name="Status_Success" xml:space="preserve">
+    <value>Success</value>
+  </data>
+  <data name="Status_NoChange" xml:space="preserve">
+    <value>No change</value>
+  </data>
+  <data name="Status_Warning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="Status_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Status_RolledBack" xml:space="preserve">
+    <value>Rolled back</value>
+  </data>
+  <data name="StepResult_Success" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="StepResult_Skipped" xml:space="preserve">
+    <value>Skipped</value>
+  </data>
+  <data name="StepResult_Warning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="StepResult_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Message_cancelled" xml:space="preserve">
+    <value>The operation was cancelled.</value>
+  </data>
+  <data name="Operation_fetch" xml:space="preserve">
+    <value>Fetch</value>
+  </data>
+  <data name="Operation_deploy" xml:space="preserve">
+    <value>Deploy</value>
+  </data>
+  <data name="Operation_rollback" xml:space="preserve">
+    <value>Roll back</value>
+  </data>
+  <data name="Operation_update" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="Step_validate" xml:space="preserve">
+    <value>Validating</value>
+  </data>
+  <data name="Step_alreadyDeployed" xml:space="preserve">
+    <value>Already deployed {0}</value>
+  </data>
+  <data name="Step_listFiles" xml:space="preserve">
+    <value>Listing files (to copy: {0}, to compare: {1})</value>
+  </data>
+  <data name="Step_stopService" xml:space="preserve">
+    <value>Stop service {0}</value>
+  </data>
+  <data name="Step_killProcesses" xml:space="preserve">
+    <value>Kill processes {0}</value>
+  </data>
+  <data name="Step_backup" xml:space="preserve">
+    <value>Back up to {0}</value>
+  </data>
+  <data name="Step_reuseBackup" xml:space="preserve">
+    <value>Reuse the backup {0}</value>
+  </data>
+  <data name="Step_copyFiles" xml:space="preserve">
+    <value>Copy files to {0}</value>
+  </data>
+  <data name="Step_compareFiles" xml:space="preserve">
+    <value>Compare files (differing: {0})</value>
+  </data>
+  <data name="Step_saveInstalled" xml:space="preserve">
+    <value>Save the installed state</value>
+  </data>
+  <data name="Step_postDeploy" xml:space="preserve">
+    <value>Run {0} {1}</value>
+  </data>
+  <data name="Step_startService" xml:space="preserve">
+    <value>Start service {0}</value>
+  </data>
+  <data name="Step_verifyEndpoint" xml:space="preserve">
+    <value>Check {0}</value>
+  </data>
+  <data name="Step_saveDeployed" xml:space="preserve">
+    <value>Save the deployed state</value>
+  </data>
+  <data name="Step_restore" xml:space="preserve">
+    <value>Restore from {0}</value>
+  </data>
+  <data name="Step_saveRestored" xml:space="preserve">
+    <value>Save the restored state</value>
+  </data>
+  <data name="Step_file" xml:space="preserve">
+    <value>File {1} of {2}: {0}</value>
+  </data>
+  <data name="Step_pick" xml:space="preserve">
+    <value>Pick the package {0} {1}</value>
+  </data>
+  <data name="Step_upToDate" xml:space="preserve">
+    <value>Already up to date {0}</value>
+  </data>
+  <data name="Step_copy" xml:space="preserve">
+    <value>Copy {0}</value>
+  </data>
+  <data name="Step_extract" xml:space="preserve">
+    <value>Extract {0}</value>
+  </data>
+  <data name="Step_replace" xml:space="preserve">
+    <value>Replace {0}</value>
+  </data>
+  <data name="Step_saveState" xml:space="preserve">
+    <value>Save the fetched state</value>
+  </data>
+  <data name="Message_deploymentNotFound" xml:space="preserve">
+    <value>Deployment {0} is not configured.</value>
+  </data>
+  <data name="Message_sourceNotFound" xml:space="preserve">
+    <value>Package source {0} is not configured.</value>
+  </data>
+  <data name="Message_packagesRootNotSet" xml:space="preserve">
+    <value>The working folder is not set.</value>
+  </data>
+  <data name="Message_packagesRootUnavailable" xml:space="preserve">
+    <value>The working folder {0} is not available: {1}</value>
+  </data>
+  <data name="Message_targetOutsideRoot" xml:space="preserve">
+    <value>The target {0} is not allowed: it must lie inside the working folder.</value>
+  </data>
+  <data name="Message_installDirNotFound" xml:space="preserve">
+    <value>The install folder {0} does not exist.</value>
+  </data>
+  <data name="Message_sourceNotFetched" xml:space="preserve">
+    <value>Source {0} has not been fetched yet.</value>
+  </data>
+  <data name="Message_serviceNotFound" xml:space="preserve">
+    <value>Service {0} does not exist.</value>
+  </data>
+  <data name="Message_adminRightsRequired" xml:space="preserve">
+    <value>Administrator rights are required to control service {0}.</value>
+  </data>
+  <data name="Message_serviceControlFailed" xml:space="preserve">
+    <value>Service {0} could not be controlled: {1}</value>
+  </data>
+  <data name="Message_serviceStopTimeout" xml:space="preserve">
+    <value>Service {0} did not stop in time.</value>
+  </data>
+  <data name="Message_postDeployCommandNotFound" xml:space="preserve">
+    <value>The post-deploy command {0} was not found.</value>
+  </data>
+  <data name="Message_unfinishedDeployment" xml:space="preserve">
+    <value>An earlier deployment of {0} did not finish. Roll back first.</value>
+  </data>
+  <data name="Message_noFilesToDeploy" xml:space="preserve">
+    <value>There are no files to deploy in {0}.</value>
+  </data>
+  <data name="Message_backupFailed" xml:space="preserve">
+    <value>The backup could not be written: {0}</value>
+  </data>
+  <data name="Message_copyFailed" xml:space="preserve">
+    <value>Copying failed: {0} {1}</value>
+  </data>
+  <data name="Message_rollbackFailed" xml:space="preserve">
+    <value>These files could not be restored: {0}. Services stay stopped.</value>
+  </data>
+  <data name="Message_postDeployFailed" xml:space="preserve">
+    <value>The post-deploy command ended with exit code {0}. Services stay stopped.</value>
+  </data>
+  <data name="Message_postDeployTimeout" xml:space="preserve">
+    <value>The post-deploy command did not finish within {0} s. Services stay stopped.</value>
+  </data>
+  <data name="Message_postDeployNotStarted" xml:space="preserve">
+    <value>The post-deploy command {0} could not be started: {1}</value>
+  </data>
+  <data name="Message_noBackup" xml:space="preserve">
+    <value>There is no backup of {0} to restore.</value>
+  </data>
+  <data name="Message_backupUnreadable" xml:space="preserve">
+    <value>The backup {0} cannot be read: {1}</value>
+  </data>
+  <data name="Message_unexpectedError" xml:space="preserve">
+    <value>Unexpected error: {0}</value>
+  </data>
+  <data name="Message_serviceNotStarted" xml:space="preserve">
+    <value>Service {0} did not start: {1}</value>
+  </data>
+  <data name="Message_endpointNotResponding" xml:space="preserve">
+    <value>{0} does not respond. {1}</value>
+  </data>
+  <data name="Message_backupNotRemoved" xml:space="preserve">
+    <value>The old backup {0} could not be removed: {1}</value>
+  </data>
+  <data name="Message_sourceUnavailable" xml:space="preserve">
+    <value>The folder {0} cannot be read: {1}</value>
+  </data>
+  <data name="Message_noMatchingItems" xml:space="preserve">
+    <value>Nothing in {0} matches {1}.</value>
+  </data>
+  <data name="Message_invalidSource" xml:space="preserve">
+    <value>Source {0} is invalid: {1}</value>
+  </data>
+  <data name="Message_archiveInvalid" xml:space="preserve">
+    <value>The archive {0} cannot be read: {1}</value>
+  </data>
+  <data name="Message_archiveEntryOutsideTarget" xml:space="preserve">
+    <value>The archive {0} has an entry outside the target: {1}. Nothing was extracted.</value>
+  </data>
+  <data name="Message_replaceFailed" xml:space="preserve">
+    <value>{0} could not be replaced: {1}</value>
+  </data>
+  <data name="Message_replaceRestoreFailed" xml:space="preserve">
+    <value>{0} could not be replaced or put back; it is kept in {1}: {2}</value>
+  </data>
+  <data name="Message_stagingNotRemoved" xml:space="preserve">
+    <value>The temporary folder {0} could not be removed: {1}</value>
+  </data>
+  <data name="Message_operationInProgress" xml:space="preserve">
+    <value>Another operation on {0} is in progress.</value>
+  </data>
+  <data name="Message_lockUnavailable" xml:space="preserve">
+    <value>The lock {0} could not be taken: {1}</value>
+  </data>
+  <data name="Message_stateMissing" xml:space="preserve">
+    <value>No deploy state file yet.</value>
+  </data>
+  <data name="Message_stateCorrupted" xml:space="preserve">
+    <value>The deploy state file is damaged: {0}</value>
+  </data>
+  <data name="Message_stateUnreadable" xml:space="preserve">
+    <value>The deploy state cannot be read: {0}</value>
+  </data>
+  <data name="Message_stateNotSaved" xml:space="preserve">
+    <value>The deploy state was not saved: {0}</value>
+  </data>
+  <data name="Step_listFiles_started" xml:space="preserve">
+    <value>Listing files</value>
+  </data>
+  <data name="Step_compareFiles_started" xml:space="preserve">
+    <value>Comparing files</value>
+  </data>
+  <data name="Step_fileNoTotal" xml:space="preserve">
+    <value>File {1}: {0}</value>
+  </data>
 </root>

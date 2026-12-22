@@ -13,6 +13,9 @@ namespace ServicesChecker.UI.ViewModels;
 
 public partial class MainWindowViewModel : ViewModelBase
 {
+    /// <summary>Position of the Packages tab in <c>MainWindow.axaml</c>.</summary>
+    public const int PackagesTabIndex = 3;
+
     private readonly ISettingsRepository _settingsRepository;
     private readonly IUpdateService _updateService;
     private readonly PeriodicTimer _updateCheckTimer = new(TimeSpan.FromMinutes(1));
@@ -25,6 +28,9 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     private StatisticsTabViewModel _statisticsTab;
+
+    [ObservableProperty]
+    private PackagesTabViewModel _packagesTab;
 
     [ObservableProperty]
     private int _selectedTabIndex;
@@ -53,12 +59,14 @@ public partial class MainWindowViewModel : ViewModelBase
         ServicesTabViewModel servicesTab,
         ConfigurationTabViewModel configurationTab,
         StatisticsTabViewModel statisticsTab,
+        PackagesTabViewModel packagesTab,
         ISettingsRepository settingsRepository,
         IUpdateService updateService)
     {
         _servicesTab = servicesTab;
         _configurationTab = configurationTab;
         _statisticsTab = statisticsTab;
+        _packagesTab = packagesTab;
         _settingsRepository = settingsRepository;
         _updateService = updateService;
 
@@ -80,6 +88,7 @@ public partial class MainWindowViewModel : ViewModelBase
         _ = ServicesTab.LoadServicesCommand.ExecuteAsync(null);
         _ = ServicesTab.LoadContainersCommand.ExecuteAsync(null);
         _ = StatisticsTab.RefreshCommand.ExecuteAsync(null);
+        _ = PackagesTab.RefreshCommand.ExecuteAsync(null);
     }
 
     private async Task LoadSettingsAsync()
@@ -125,6 +134,12 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             _ = StatisticsTab.RefreshCommand.ExecuteAsync(null);
         }
+
+        // The deploy state may have been changed by another process (--mcp).
+        if (value == PackagesTabIndex)
+        {
+            _ = PackagesTab.RefreshCommand.ExecuteAsync(null);
+        }
     }
 
     [RelayCommand]
@@ -159,6 +174,15 @@ public partial class MainWindowViewModel : ViewModelBase
 
             var progress = new Progress<double>(p => DownloadProgress = p);
             var stagingPath = await _updateService.DownloadUpdateAsync(AvailableUpdate, progress);
+
+            // The restart would end a running package operation half way.
+            if (PackagesTab.HasRunningOperation)
+            {
+                IsDownloadingUpdate = false;
+                IsUpdateAvailable = true;
+                UpdateStatusMessage = Strings.UpdateBlockedByOperation;
+                return;
+            }
 
             UpdateStatusMessage = "Applying update and restarting...";
             var result = _updateService.ApplyUpdateAndRestart(stagingPath);

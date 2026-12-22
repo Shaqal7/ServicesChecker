@@ -254,6 +254,8 @@ public class MainWindowViewModelTests
             _mockServicesTab.Object,
             _mockConfigurationTab.Object,
             _mockStatisticsTab.Object,
+            new PackagesTabViewModel(
+                Mock.Of<IMergedConfigurationService>(), Mock.Of<IPackageFetchService>(), Mock.Of<IDeploymentService>()),
             _mockSettingsRepository.Object,
             _mockUpdateService.Object);
     }

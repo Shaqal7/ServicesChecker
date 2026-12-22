@@ -55,5 +55,6 @@ public partial class App : Avalonia.Application
         services.AddTransient<ServicesTabViewModel>();
         services.AddTransient<ConfigurationTabViewModel>();
         services.AddTransient<StatisticsTabViewModel>();
+        services.AddTransient<PackagesTabViewModel>();
     }
 }

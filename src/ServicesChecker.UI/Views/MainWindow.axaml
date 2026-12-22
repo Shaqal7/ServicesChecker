@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:ServicesChecker.UI.ViewModels"
         xmlns:views="using:ServicesChecker.UI.Views"
+        xmlns:res="using:ServicesChecker.UI.Resources"
         x:Class="ServicesChecker.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Services Checker"
@@ -95,6 +96,9 @@
             </TabItem>
             <TabItem Header="Statistics">
                 <views:StatisticsTabView DataContext="{Binding StatisticsTab}"/>
+            </TabItem>
+            <TabItem Header="{x:Static res:Strings.PackagesTabHeader}">
+                <views:PackagesTabView DataContext="{Binding PackagesTab}"/>
             </TabItem>
         </TabControl>
     </Grid>
