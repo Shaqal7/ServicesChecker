@@ -294,6 +294,28 @@ public class DeploymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Deploy_FetchReplacedThePackageButCouldNotSaveItsState_FailsBeforeAnyChange()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        var confirmed = await ConfirmedPackageAsync();
+        var v2 = Publish(("app.dll", "v2 never confirmed"));
+        var state = new FailingStateStore(_state)
+        {
+            FailWhen = s => s.Sources.TryGetValue("App B", out var source) && source.Version == v2
+        };
+        var fetched = await FetchAsync(state: state);
+        fetched.Report.Status.Should().Be(OperationStatus.Warning, "the package was replaced but its state not saved");
+        File.ReadAllText(Path.Combine(_root, "AppB", "app.dll")).Should().Be("v2 never confirmed");
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: confirmed);
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(e => e.Code == DeploymentCodes.PackageUnknown);
+        AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
     public async Task Deploy_InstallDirMissing_FailsBeforeAnyChange()
     {
         D.InstallDir = Path.Combine(_app.Path, "install", "Missing");
@@ -1408,7 +1430,7 @@ public class DeploymentServiceTests : IDisposable
     private async Task<string> ConfirmedPackageAsync() =>
         (await CreateService().GetInfoAsync("App B"))!.FetchId ?? string.Empty;
 
-    private Task<PackageFetchResult> FetchAsync(bool force = false)
+    private Task<PackageFetchResult> FetchAsync(bool force = false, IDeployStateStore? state = null)
     {
         var configuration = new Mock<IMergedConfigurationService>();
         configuration
@@ -1418,7 +1440,7 @@ public class DeploymentServiceTests : IDisposable
                 PackageSources = _sources.Select(s => new ConfigItem<PackageSource>(s, ItemOrigin.Local)).ToList(),
                 PackagesRoot = _root
             });
-        return new PackageFetchService(configuration.Object, _lock, _state, new FileOperationLog(_app.FileSystem, _time), _app.FileSystem, _time)
+        return new PackageFetchService(configuration.Object, _lock, state ?? _state, new FileOperationLog(_app.FileSystem, _time), _app.FileSystem, _time)
             .FetchAsync("App B", force);
     }
 
@@ -1524,16 +1546,23 @@ public class DeploymentServiceTests : IDisposable
         public void Report(OperationProgress value) => handler(value);
     }
 
-    /// <summary>The real state store, except that the next write fails (as with the state file held elsewhere) once armed.</summary>
+    /// <summary>
+    /// The real state store, except that a write fails (as with the state file held elsewhere): the next one once
+    /// armed, and every one whose result matches <see cref="FailWhen"/>.
+    /// </summary>
     private sealed class FailingStateStore(IDeployStateStore inner) : IDeployStateStore
     {
         public bool FailNextUpdate { get; set; }
+
+        public Func<DeployState, bool>? FailWhen { get; init; }
 
         public Task<DeployStateReadResult> ReadAsync(CancellationToken cancellationToken = default) => inner.ReadAsync(cancellationToken);
 
         public async Task<DeployStateUpdateResult> UpdateAsync(
             Func<DeployState, DeployState> update, CancellationToken cancellationToken = default)
         {
+            if (FailWhen is not null && FailWhen(update((await inner.ReadAsync(cancellationToken)).State)))
+                FailNextUpdate = true;
             if (!FailNextUpdate)
                 return await inner.UpdateAsync(update, cancellationToken);
 

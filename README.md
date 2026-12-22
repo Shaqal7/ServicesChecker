@@ -134,7 +134,7 @@ Lists the package sources and deployments from the [configuration](#-configurati
 - **Roll back** - restore the installation from the latest backup.
 - **Refresh** - read the configuration and the state again.
 
-Deploy, Update and Roll back ask for confirmation first. The confirmation shows the installation folder, the services that will be stopped, the processes that may be killed, the package (for Deploy the fetched version that will be copied, for Update the source it is fetched from) and the command run after copying. If the configuration changes before you confirm, or the source is fetched again before a confirmed Deploy starts (any fetch that replaces the package counts, also of a `wholeFolder` source and a forced one), nothing is run. A deployment can be cancelled only until its first service is stopped.
+Deploy, Update and Roll back ask for confirmation first. The confirmation shows the installation folder, the services that will be stopped, the processes that may be killed, the package (for Deploy the fetched version that will be copied, for Update the source it is fetched from) and the command run after copying. If the configuration changes before you confirm, or the source is fetched again before a confirmed Deploy starts (any fetch that replaces the package counts, also of a `wholeFolder` source and a forced one), nothing is run. After a fetch that replaced the package but could not record it in `deploy-state.json`, Deploy from this tab is refused until the source is fetched again. A deployment can be cancelled only until its first service is stopped.
 
 While an operation started on this tab runs, closing the window asks whether to close when it has finished, and a self-update is postponed.
 

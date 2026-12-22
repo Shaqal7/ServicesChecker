@@ -539,6 +539,45 @@ public class PackageFetchServiceTests : IDisposable
         (await SourceStateAsync("App B")).FetchId.Should().NotBeNullOrEmpty();
     }
 
+    [Fact]
+    public async Task Fetch_StateCannotBeSavedBeforeTheReplace_FailsAndKeepsPreviousAndItsState()
+    {
+        var share = Share("appB");
+        Zip(Path.Combine(share, "AppB_1.zip"), Jan, ("app.txt", "one"));
+        AddSource("App B", share, PackagePick.NewestFile, PackageAction.Extract, "AppB");
+        await CreateService().FetchAsync("App B");
+        var before = await SourceStateAsync("App B");
+        Zip(Path.Combine(share, "AppB_2.zip"), Feb, ("app.txt", "two"));
+        var failing = new FailingStateStore(_state) { FailNextUpdate = true };
+
+        var result = await CreateService(failing).FetchAsync("App B");
+
+        result.Report.Status.Should().Be(OperationStatus.Failed);
+        result.Report.Errors.Should().ContainSingle().Which.Code.Should().Be(OperationCodes.StateNotSaved);
+        ReadTarget("AppB").Should().BeEquivalentTo(new Dictionary<string, string> { ["app.txt"] = "one" });
+        (await SourceStateAsync("App B")).Should().BeEquivalentTo(before);
+        AssertNoStaging();
+    }
+
+    [Fact]
+    public async Task Fetch_ReplaceFails_KeepsTheStateOfThePreviousFetch()
+    {
+        var share = Share("appB");
+        Zip(Path.Combine(share, "AppB_1.zip"), Jan, ("app.txt", "one"));
+        AddSource("App B", share, PackagePick.NewestFile, PackageAction.Extract, "AppB");
+        await CreateService().FetchAsync("App B");
+        var before = await SourceStateAsync("App B");
+        Zip(Path.Combine(share, "AppB_2.zip"), Feb, ("app.txt", "two"));
+
+        PackageFetchResult result;
+        using (new FileStream(Path.Combine(Target("AppB"), "app.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            result = await CreateService().FetchAsync("App B");
+
+        result.Report.Errors.Should().ContainSingle().Which.Code.Should().Be(PackageFetchCodes.ReplaceFailed);
+        ReadTarget("AppB").Should().BeEquivalentTo(new Dictionary<string, string> { ["app.txt"] = "one" });
+        (await SourceStateAsync("App B")).Should().BeEquivalentTo(before, "the previous package is still the fetched one");
+    }
+
     // ---- blocked operations ----------------------------------------------------------------------
 
     [Theory]
@@ -923,7 +962,7 @@ public class PackageFetchServiceTests : IDisposable
 
     // ---- helpers -----------------------------------------------------------------------------------
 
-    private PackageFetchService CreateService()
+    private PackageFetchService CreateService(IDeployStateStore? state = null)
     {
         var configuration = new Mock<IMergedConfigurationService>();
         configuration
@@ -934,7 +973,7 @@ public class PackageFetchServiceTests : IDisposable
                 PackagesRoot = _packagesRoot
             });
         return new PackageFetchService(
-            configuration.Object, _lock, _state, new FileOperationLog(_app.FileSystem, _time), _app.FileSystem, _time);
+            configuration.Object, _lock, state ?? _state, new FileOperationLog(_app.FileSystem, _time), _app.FileSystem, _time);
     }
 
     private async Task<SourceState> SourceStateAsync(string source) => (await _state.ReadAsync()).State.Sources[source];
@@ -1041,5 +1080,24 @@ public class PackageFetchServiceTests : IDisposable
     private sealed class SyncProgress(Action<OperationProgress> handler) : IProgress<OperationProgress>
     {
         public void Report(OperationProgress value) => handler(value);
+    }
+
+    /// <summary>The real state store, except that the next write fails (as with the state file held elsewhere) while armed.</summary>
+    private sealed class FailingStateStore(IDeployStateStore inner) : IDeployStateStore
+    {
+        public bool FailNextUpdate { get; set; }
+
+        public Task<DeployStateReadResult> ReadAsync(CancellationToken cancellationToken = default) => inner.ReadAsync(cancellationToken);
+
+        public async Task<DeployStateUpdateResult> UpdateAsync(
+            Func<DeployState, DeployState> update, CancellationToken cancellationToken = default)
+        {
+            if (!FailNextUpdate)
+                return await inner.UpdateAsync(update, cancellationToken);
+
+            FailNextUpdate = false;
+            var current = (await inner.ReadAsync(cancellationToken)).State;
+            return new DeployStateUpdateResult(false, current, [], new OperationMessage(OperationCodes.StateNotSaved, "locked"));
+        }
     }
 }

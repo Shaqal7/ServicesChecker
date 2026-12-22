@@ -19,6 +19,10 @@ namespace ServicesChecker.Infrastructure.Operations;
 /// <c>previous</c>; the next fetch of the source moves it back before doing anything else.
 /// </para>
 /// <para>
+/// The state of the source stops describing the target before the replace and is saved with a new fetch id after
+/// it (put back when the replace fails), so it never names a package the target does not hold.
+/// </para>
+/// <para>
 /// All file work runs on a thread-pool thread (shares can block for a long time). Nothing is written to
 /// standard output.
 /// </para>
@@ -293,11 +297,12 @@ public sealed partial class PackageFetchService : IPackageFetchService
 
         var read = await _stateStore.ReadAsync(cancellationToken);
         run.AddWarnings(read.Warnings);
-        // Without a fetch id the state does not describe the folder (saved before fetch ids existed).
+        read.State.Sources.TryGetValue(source.Name, out var last);
+        // Without a fetch id the state does not describe the folder (saved before fetch ids existed, or by a fetch
+        // that replaced the folder and could not save its state).
         if (!force
             && picked.Identity is not null
-            && read.State.Sources.TryGetValue(source.Name, out var last)
-            && last.FetchId is not null
+            && last?.FetchId is not null
             && string.Equals(last.Identity, picked.Identity, StringComparison.Ordinal)
             && Directory.Exists(targetPath))
         {
@@ -316,9 +321,20 @@ public sealed partial class PackageFetchService : IPackageFetchService
             if (!await PrepareAsync(run, source, picked, content, cancellationToken))
                 return;
 
-            keepStaging = !Replace(run, root, source, content, Path.Combine(runDirectory, PreviousDirectory), cancellationToken);
-            if (run.Report.Status == OperationStatus.Failed)
+            // The last point where cancellation is honoured: from here on the operation finishes consistently.
+            cancellationToken.ThrowIfCancellationRequested();
+            run.Begin(PackageFetchCodes.StepReplace, targetPath);
+            if (!await ForgetFetchedAsync(run, source, last))
                 return;
+
+            keepStaging = !Replace(run, root, source, content, Path.Combine(runDirectory, PreviousDirectory));
+            if (run.Report.Status == OperationStatus.Failed)
+            {
+                // The previous package is back in place (or the target was never touched): so is its state.
+                if (!keepStaging)
+                    await RestoreFetchedAsync(run, source, last);
+                return;
+            }
 
             await SaveStateAsync(run, source, picked);
         }
@@ -636,12 +652,8 @@ public sealed partial class PackageFetchService : IPackageFetchService
     /// moved back after a failed replace: it is then kept in <paramref name="previous"/> and the staging
     /// directory must not be removed.
     /// </summary>
-    private static bool Replace(FetchRun run, string root, PackageSource source, string content, string previous, CancellationToken cancellationToken)
+    private static bool Replace(FetchRun run, string root, PackageSource source, string content, string previous)
     {
-        // The last point where cancellation is honoured: from here on the operation finishes consistently.
-        cancellationToken.ThrowIfCancellationRequested();
-
-        run.Begin(PackageFetchCodes.StepReplace, run.TargetPath!);
         var target = ResolveTarget(root, source.Target);
         if (target is null || !string.Equals(target, run.TargetPath, StringComparison.OrdinalIgnoreCase))
         {
@@ -684,6 +696,44 @@ public sealed partial class PackageFetchService : IPackageFetchService
 
         run.Finish(StepResult.Success);
         return true;
+    }
+
+    /// <summary>
+    /// Before the replace: the state of the source stops describing the folder (no identity, no fetch id), so a
+    /// deploy confirmed for the previous package cannot pass if the replace succeeds and the state of the new
+    /// package is not saved. When this cannot be saved, the fetch fails with nothing changed.
+    /// </summary>
+    private async Task<bool> ForgetFetchedAsync(FetchRun run, PackageSource source, SourceState? last)
+    {
+        var update = await _stateStore.UpdateAsync(state =>
+        {
+            state.Sources[source.Name] = new SourceState { Version = last?.Version, FetchedAt = last?.FetchedAt };
+            return state;
+        }, CancellationToken.None);
+
+        run.AddWarnings(update.Warnings);
+        if (update.Saved)
+            return true;
+
+        run.Fail(update.Error ?? new OperationMessage(OperationCodes.StateNotSaved, "unknown reason"));
+        return false;
+    }
+
+    /// <summary>After a failed replace that left the previous package in place: its state describes the folder again.</summary>
+    private async Task RestoreFetchedAsync(FetchRun run, PackageSource source, SourceState? last)
+    {
+        var update = await _stateStore.UpdateAsync(state =>
+        {
+            if (last is null)
+                state.Sources.Remove(source.Name);
+            else
+                state.Sources[source.Name] = last;
+            return state;
+        }, CancellationToken.None);
+
+        run.AddWarnings(update.Warnings);
+        if (!update.Saved)
+            run.AddWarnings([update.Error ?? new OperationMessage(OperationCodes.StateNotSaved, "unknown reason")]);
     }
 
     private async Task SaveStateAsync(FetchRun run, PackageSource source, PickedPackage picked)
