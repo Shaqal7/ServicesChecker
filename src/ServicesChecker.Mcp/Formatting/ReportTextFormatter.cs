@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Resources;
 using System.Text;
+using ServicesChecker.Application.Formatting;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
 
@@ -13,53 +14,26 @@ namespace ServicesChecker.Mcp.Formatting;
 /// </summary>
 public static class ReportTextFormatter
 {
-    private const int MaxPlaceholders = 4;
-
     private static readonly ResourceManager Manager =
         new("ServicesChecker.Mcp.Resources.ReportStrings", typeof(ReportTextFormatter).Assembly);
 
-    public static bool HasText(string code) => Find("Message_" + code) is not null || Find("Step_" + code) is not null;
+    private static readonly OperationTextFormatter Formatter = new(Find);
 
-    public static string Operation(string operation) => Find("Operation_" + operation) ?? operation;
+    public static bool HasText(string code) => Formatter.HasText(code);
 
-    public static string Status(OperationStatus status) => Find($"Status_{status}") ?? status.ToString();
+    public static string Operation(string operation) => Formatter.Operation(operation);
 
-    public static string Result(StepResult result) => Find($"StepResult_{result}") ?? result.ToString();
+    public static string Status(OperationStatus status) => Formatter.Status(status);
 
-    public static string Message(OperationMessage message)
-    {
-        IReadOnlyList<string> arguments = message.Code == DeploymentCodes.RollbackFailed
-            ? [string.Join(", ", message.Arguments)]
-            : message.Arguments;
+    public static string Result(StepResult result) => Formatter.Result(result);
 
-        return Format("Message_", message.Code, arguments);
-    }
+    public static string Message(OperationMessage message) => Formatter.Message(message);
 
     /// <summary>A finished step with its recorded arguments.</summary>
-    public static string Step(string code, IReadOnlyList<string> arguments)
-    {
-        // The process names are followed by the number of processes killed; only the names are shown.
-        if (code == DeploymentCodes.StepKillProcesses && arguments.Count > 1)
-            arguments = [string.Join(", ", arguments.Take(arguments.Count - 1))];
-
-        return Format("Step_", code, arguments);
-    }
+    public static string Step(string code, IReadOnlyList<string> arguments) => Formatter.Step(code, arguments);
 
     /// <summary>A step that starts or a file that was processed: the arguments known at that moment.</summary>
-    public static string Progress(string code, IReadOnlyList<string> arguments)
-    {
-        if (arguments.Count == 0 && Find($"Step_{code}_started") is { } started)
-            return started;
-
-        // A restore does not know how many files there are.
-        if (code == DeploymentCodes.ProgressFile && arguments.Count > 2 && arguments[2].Length == 0)
-            return Format("Step_", "fileNoTotal", arguments);
-
-        if (code == DeploymentCodes.StepKillProcesses)
-            arguments = [string.Join(", ", arguments)];
-
-        return Format("Step_", code, arguments);
-    }
+    public static string Progress(string code, IReadOnlyList<string> arguments) => Formatter.Progress(code, arguments);
 
     /// <summary>The whole report: title with status, errors, warnings, steps, differing compared files and command output.</summary>
     public static string Report(OperationReport report)
@@ -121,19 +95,5 @@ public static class ReportTextFormatter
         text.AppendLine().AppendLine(Text(header));
         foreach (var item in items)
             text.Append("- ").AppendLine(item);
-    }
-
-    private static string Format(string prefix, string code, IReadOnlyList<string> arguments)
-    {
-        var template = Find(prefix + code);
-        if (template is null)
-            return arguments.Count == 0 ? code : $"{code}: {string.Join(", ", arguments)}";
-
-        // A step that has only started has fewer arguments than its text shows.
-        var values = new object[Math.Max(MaxPlaceholders, arguments.Count)];
-        for (var i = 0; i < values.Length; i++)
-            values[i] = i < arguments.Count ? arguments[i] : string.Empty;
-
-        return string.Format(CultureInfo.InvariantCulture, template, values).TrimEnd();
     }
 }
