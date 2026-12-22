@@ -54,6 +54,13 @@ public static class McpServerHost
         // Anything written with Console.Write by mistake goes to standard error instead of corrupting the protocol.
         Console.SetOut(Console.Error);
 
+        using var host = CreateBuilder(args).Build();
+        await host.RunAsync();
+    }
+
+    /// <summary>The host of the server: logging to standard error, the tools and the stdio transport.</summary>
+    internal static HostApplicationBuilder CreateBuilder(string[] args)
+    {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
         {
             Args = args,
@@ -70,9 +77,7 @@ public static class McpServerHost
         builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = Timeout.InfiniteTimeSpan);
 
         builder.Services.AddServicesCheckerMcp().WithStdioServerTransport();
-
-        using var host = builder.Build();
-        await host.RunAsync();
+        return builder;
     }
 
     internal static string ApplicationVersion() =>

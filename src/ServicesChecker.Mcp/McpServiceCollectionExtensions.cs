@@ -18,7 +18,8 @@ public static class McpServiceCollectionExtensions
         services.AddSingleton<McpCallTracker>();
         services.AddSingleton<McpToolService>();
 
-        // Registered before the MCP server: hosted services stop in reverse order, so this one waits last.
+        // Registered before the transport the caller adds (it brings the hosted service that runs the MCP server):
+        // hosted services stop in reverse order, so this one waits last.
         services.AddHostedService<McpShutdownService>();
 
         return services
