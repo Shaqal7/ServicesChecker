@@ -5,6 +5,21 @@ namespace ServicesChecker.Infrastructure.Services;
 
 public sealed class DockerCommandRunner : IDockerCommandRunner
 {
+    private readonly string _fileName;
+    private readonly Action<Process> _killTree;
+
+    public DockerCommandRunner()
+        : this("docker", static process => process.Kill(entireProcessTree: true))
+    {
+    }
+
+    /// <summary>For tests: another executable in place of docker and another way to kill it.</summary>
+    internal DockerCommandRunner(string fileName, Action<Process> killTree)
+    {
+        _fileName = fileName;
+        _killTree = killTree;
+    }
+
     public bool IsCommandAvailable()
     {
         var path = Environment.GetEnvironmentVariable("PATH");
@@ -33,7 +48,7 @@ public sealed class DockerCommandRunner : IDockerCommandRunner
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = "docker",
+                FileName = _fileName,
                 Arguments = arguments,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -75,15 +90,16 @@ public sealed class DockerCommandRunner : IDockerCommandRunner
         }
     }
 
-    private static void TryKill(Process process)
+    private void TryKill(Process process)
     {
         try
         {
-            process.Kill(entireProcessTree: true);
+            _killTree(process);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
         {
-            // Already exited.
+            // Already exited, or a part of the tree could not be terminated: the command is reported as failed anyway.
+            Trace.WriteLine($"ServicesChecker: cannot kill the docker process: {ex.Message}");
         }
     }
 }
