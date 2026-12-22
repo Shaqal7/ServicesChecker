@@ -150,6 +150,13 @@
                   GridLinesVisibility="Horizontal"
                   IsReadOnly="True"
                   SelectionMode="Single">
+            <!-- In a narrow window the cells wrap their text instead of cutting it off. -->
+            <DataGrid.Styles>
+                <Style Selector="DataGridCell TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                </Style>
+            </DataGrid.Styles>
+
             <DataGrid.Columns>
                 <DataGridTemplateColumn Header="" Width="30">
                     <DataGridTemplateColumn.CellTemplate>
@@ -166,17 +173,17 @@
 
                 <DataGridTextColumn Header="Status"
                                     Binding="{Binding StatusText}"
-                                    Width="*"/>
+                                    Width="110"/>
 
                 <DataGridTextColumn Header="Version"
                                     Binding="{Binding Version}"
-                                    Width="*"/>
+                                    Width="100"/>
 
                 <DataGridTextColumn Header="{x:Static res:Strings.OriginColumnHeader}"
                                     Binding="{Binding OriginText}"
                                     Width="1.7*"/>
 
-                <DataGridTemplateColumn Header="DB" Width="70">
+                <DataGridTemplateColumn Header="DB" Width="60">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate DataType="vm:ServiceItemViewModel">
                             <CheckBox IsChecked="{Binding IsConnectingToDb}"
