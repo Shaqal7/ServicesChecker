@@ -380,6 +380,56 @@ public class DeploymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Deploy_StateNotSavedAfterTheCopy_RollsBackAndStartsServices()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"), ("new.dll", "new"));
+        var state = new FailingStateStore(_state);
+        var progress = new SyncProgress(p =>
+        {
+            // The state file is held by another process just when the copied files are recorded.
+            if (p.Code == DeploymentCodes.StepSaveInstalled)
+                state.FailNextUpdate = true;
+        });
+
+        var report = await CreateService(state: state).DeployAsync("App B", progress: progress);
+
+        report.Status.Should().Be(OperationStatus.RolledBack, Describe(report));
+        report.Errors.Should().Contain(e => e.Code == OperationCodes.StateNotSaved);
+        Install().Should().BeEquivalentTo(new Dictionary<string, string> { ["app.dll"] = "v0" });
+        _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "start:Svc B", "start:Svc A");
+        var saved = await DeploymentStateAsync();
+        saved.DeployedIdentity.Should().BeNull();
+        saved.InstalledSucceeded.Should().BeFalse();
+        saved.Backups.Should().BeEmpty("the backup was used up by the rollback");
+        BackupDirectories().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Deploy_StateNotSavedAfterTheCopyNorAfterTheRollback_LeavesThePendingBackupForARestore()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        var state = new FailingStateStore(_state);
+        var progress = new SyncProgress(p =>
+        {
+            if (p.Code is DeploymentCodes.StepSaveInstalled or DeploymentCodes.StepSaveRestored)
+                state.FailNextUpdate = true;
+        });
+
+        var report = await CreateService(state: state).DeployAsync("App B", progress: progress);
+
+        report.Status.Should().Be(OperationStatus.RolledBack, Describe(report));
+        Install().Should().BeEquivalentTo(new Dictionary<string, string> { ["app.dll"] = "v0" });
+        var saved = await DeploymentStateAsync();
+        saved.DeployedIdentity.Should().BeNull();
+        saved.Backups.Should().ContainSingle().Which.Status.Should().Be(BackupStatus.Pending);
+        (await CreateService().DeployAsync("App B")).Errors.Should().Contain(e => e.Code == DeploymentCodes.UnfinishedDeployment);
+        (await CreateService().RollbackAsync("App B")).Status.Should().Be(OperationStatus.Success);
+        Install().Should().BeEquivalentTo(new Dictionary<string, string> { ["app.dll"] = "v0" });
+    }
+
+    [Fact]
     public async Task Deploy_PostDeployOutputLineLongerThanTheDiffLineLimit_IsCutInTheReport()
     {
         await PublishAndFetchAsync(("app.dll", "v1"));
@@ -1268,7 +1318,7 @@ public class DeploymentServiceTests : IDisposable
 
     // ---- helpers ------------------------------------------------------------------------------------
 
-    private DeploymentService CreateService(IProcessRunner? processes = null)
+    private DeploymentService CreateService(IProcessRunner? processes = null, IDeployStateStore? state = null)
     {
         var configuration = new Mock<IMergedConfigurationService>();
         configuration
@@ -1282,7 +1332,7 @@ public class DeploymentServiceTests : IDisposable
         var log = new FileOperationLog(_app.FileSystem, _time);
         var fetch = new PackageFetchService(configuration.Object, _lock, _state, log, _app.FileSystem, _time);
         return new DeploymentService(
-            configuration.Object, _lock, _state, log, fetch, _services, processes ?? new ProcessRunner(), _endpoints.Object, _time,
+            configuration.Object, _lock, state ?? _state, log, fetch, _services, processes ?? new ProcessRunner(), _endpoints.Object, _time,
             new DeploymentOptions { KillGracePeriod = TimeSpan.FromSeconds(5), VerifyRetryInterval = TimeSpan.FromMilliseconds(100) });
     }
 
@@ -1400,5 +1450,24 @@ public class DeploymentServiceTests : IDisposable
     private sealed class SyncProgress(Action<OperationProgress> handler) : IProgress<OperationProgress>
     {
         public void Report(OperationProgress value) => handler(value);
+    }
+
+    /// <summary>The real state store, except that the next write fails (as with the state file held elsewhere) once armed.</summary>
+    private sealed class FailingStateStore(IDeployStateStore inner) : IDeployStateStore
+    {
+        public bool FailNextUpdate { get; set; }
+
+        public Task<DeployStateReadResult> ReadAsync(CancellationToken cancellationToken = default) => inner.ReadAsync(cancellationToken);
+
+        public async Task<DeployStateUpdateResult> UpdateAsync(
+            Func<DeployState, DeployState> update, CancellationToken cancellationToken = default)
+        {
+            if (!FailNextUpdate)
+                return await inner.UpdateAsync(update, cancellationToken);
+
+            FailNextUpdate = false;
+            var current = (await inner.ReadAsync(cancellationToken)).State;
+            return new DeployStateUpdateResult(false, current, [], new OperationMessage(OperationCodes.StateNotSaved, "locked"));
+        }
     }
 }

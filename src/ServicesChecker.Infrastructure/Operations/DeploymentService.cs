@@ -325,22 +325,17 @@ public sealed class DeploymentService : IDeploymentService
         // (7) + (8) copy, cleanup and compared files; a failure restores the backup.
         if (!CopyAndCompare(run, target, files, removed))
         {
-            var failures = Restore(run, target, backup.Record, backup.Content);
-            if (failures.Count > 0)
-            {
-                // The backup is pending already: the next deployment refuses until a restore succeeds.
-                run.Fail(DeploymentCodes.RollbackFailed, [.. failures]);
-                return;
-            }
-
-            await SaveRestoredAsync(run, target, backup.Record);
-            await StartServicesAsync(run, Enumerable.Reverse(stopped), deployment);
-            run.Report.Status = OperationStatus.RolledBack;
+            await RollBackCopyAsync(run, target, backup, stopped);
             return;
         }
 
-        // (9) the installation now holds the new package.
-        await SaveInstalledAsync(run, deployment.Name, identity, version, files.Copy, backup.Record.Directory);
+        // (9) the installation now holds the new package. Until the state says so (manifest, backup complete) the
+        // copy is not finished: a failed write is undone like a failed copy.
+        if (!await SaveInstalledAsync(run, deployment.Name, identity, version, files.Copy, backup.Record.Directory))
+        {
+            await RollBackCopyAsync(run, target, backup, stopped);
+            return;
+        }
 
         // (10) post-deploy command; a failure leaves the services stopped.
         if (deployment.PostDeploy is { } command && !await RunPostDeployAsync(run, deployment, command))
@@ -350,6 +345,25 @@ public sealed class DeploymentService : IDeploymentService
         await StartServicesAsync(run, Enumerable.Reverse(deployment.StopServices), deployment);
         await VerifyEndpointsAsync(run, deployment);
         await SaveDeployedAsync(run, target, identity, version);
+    }
+
+    /// <summary>
+    /// The copy failed or was not recorded: restores the backup, records the restored state and starts the stopped
+    /// services; the result is "rolled back" with the reason already in the report.
+    /// </summary>
+    private async Task RollBackCopyAsync(OperationRun run, DeploymentTarget target, PreparedBackup backup, List<string> stopped)
+    {
+        var failures = Restore(run, target, backup.Record, backup.Content);
+        if (failures.Count > 0)
+        {
+            // The backup is pending already: the next deployment refuses until a restore succeeds.
+            run.Fail(DeploymentCodes.RollbackFailed, [.. failures]);
+            return;
+        }
+
+        await SaveRestoredAsync(run, target, backup.Record);
+        await StartServicesAsync(run, Enumerable.Reverse(stopped), target.Deployment);
+        run.Report.Status = OperationStatus.RolledBack;
     }
 
     // ---- configuration, locks, validation ---------------------------------------------------------------------
@@ -776,8 +790,11 @@ public sealed class DeploymentService : IDeploymentService
         return false;
     }
 
-    /// <summary>(9) Manifest, installed identity (not yet successful) and the backup as complete.</summary>
-    private async Task SaveInstalledAsync(
+    /// <summary>
+    /// (9) Manifest, installed identity (not yet successful) and the backup as complete; false (with the error in
+    /// the report) when the state was not saved.
+    /// </summary>
+    private async Task<bool> SaveInstalledAsync(
         OperationRun run, string name, string? identity, string? version, IReadOnlyList<string> manifest, string backup)
     {
         run.Begin(DeploymentCodes.StepSaveInstalled);
@@ -792,7 +809,12 @@ public sealed class DeploymentService : IDeploymentService
                 record.Status = BackupStatus.Complete;
             return state;
         }, CancellationToken.None);
-        FinishSave(run, saved);
+        if (saved.Saved)
+            return FinishSave(run, saved);
+
+        run.AddWarnings(saved.Warnings);
+        run.Fail(saved.Error ?? new OperationMessage(OperationCodes.StateNotSaved, "unknown reason"));
+        return false;
     }
 
     /// <summary>(13) The package as deployed, then retention of complete backups (a pending one is never removed).</summary>

@@ -239,7 +239,7 @@ The newest matching package is prepared in `packagesRoot\_staging` and replaces 
 1. Everything is checked first (folders, services, command, rights); on an error nothing changes.
 2. The services are stopped. A backup of the files about to change is written to `packagesRoot\_backups`.
 3. Package files are copied over the installation. Files that an earlier deployment installed and the package no longer contains are moved to the backup. Other local files are not touched. A compared file that is missing is copied.
-4. If copying fails, the installation is restored (`RolledBack`).
+4. If copying fails, or the deploy state cannot be saved afterwards, the installation is restored (`RolledBack`).
 5. The `postDeploy` command runs. If it fails or times out, **the services stay stopped**.
 6. All `stopServices` are started (also ones that were stopped before) and the endpoints are checked. A service or endpoint that does not come up gives a `Warning`.
 
