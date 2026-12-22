@@ -150,12 +150,13 @@ public sealed class DeploymentService : IDeploymentService
 
     /// <summary>
     /// Why the fetched package is not the confirmed one (<paramref name="expected"/>: its fetch id, empty when nothing
-    /// was fetched); null when it is. A source without a state entry was never fetched; an entry without a fetch id
-    /// describes a folder whose content is unknown, which no confirmation matches.
+    /// was fetched); null when it is. A source without a state entry was never fetched, unless its folder exists (the
+    /// state was lost); an entry without a fetch id, like such a folder, holds a package nothing records, which no
+    /// confirmation matches.
     /// </summary>
-    private static string? ConfirmedPackageError(SourceState? fetched, string expected)
+    private static string? ConfirmedPackageError(SourceState? fetched, bool folderExists, string expected)
     {
-        if (fetched is { FetchId: null })
+        if (fetched is { FetchId: null } || (fetched is null && folderExists))
             return DeploymentCodes.PackageUnknown;
         return (fetched?.FetchId ?? string.Empty) == expected ? null : DeploymentCodes.PackageChanged;
     }
@@ -270,7 +271,8 @@ public sealed class DeploymentService : IDeploymentService
         if (state?.Backups.LastOrDefault()?.Status == BackupStatus.Pending)
             errors.Add(new OperationMessage(DeploymentCodes.UnfinishedDeployment, deployment.Name));
         read.Sources.TryGetValue(target.Source!.Name, out var fetched);
-        if (expectedPackage is not null && ConfirmedPackageError(fetched, expectedPackage) is { } packageError)
+        if (expectedPackage is not null
+            && ConfirmedPackageError(fetched, Directory.Exists(target.PackageFolder), expectedPackage) is { } packageError)
             errors.Add(new OperationMessage(packageError, target.Source.Name));
         if (errors.Count > 0)
         {

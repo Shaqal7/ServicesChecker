@@ -316,6 +316,62 @@ public class DeploymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Deploy_ReplaceFailedAfterAnUnreadableStateRead_KeepsThePreviousFetchAndRefusesAnEmptyConfirmation()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        var before = (await _state.ReadAsync()).State.Sources["App B"];
+        Publish(("app.dll", "v2"));
+        // The read at the start of the fetch times out on the state lock; the later writes get through.
+        var state = new FailingStateStore(_state) { UnreadableNextRead = true };
+        PackageFetchResult fetched;
+        using (new FileStream(Path.Combine(_root, "AppB", "app.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            fetched = await FetchAsync(state: state);
+        fetched.Report.Errors.Should().Contain(e => e.Code == PackageFetchCodes.ReplaceFailed);
+
+        (await _state.ReadAsync()).State.Sources["App B"].Should().BeEquivalentTo(before, "the previous package is still in place");
+        var report = await CreateService().DeployAsync("App B", expectedPackage: "");
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.PackageChanged, "App B"));
+        AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
+    public async Task Deploy_ReplaceFailedWithoutAKnownPreviousFetch_RefusesAnEmptyConfirmation()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        File.WriteAllText(Path.Combine(_app.Path, "deploy-state.json"), "{ corrupted");
+        Publish(("app.dll", "v2"));
+        PackageFetchResult fetched;
+        using (new FileStream(Path.Combine(_root, "AppB", "app.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            fetched = await FetchAsync();
+        fetched.Report.Errors.Should().Contain(e => e.Code == PackageFetchCodes.ReplaceFailed);
+
+        (await _state.ReadAsync()).State.Sources.Should().NotContainKey("App B", "the fetch leaves the state as it found it");
+        var report = await CreateService().DeployAsync("App B", expectedPackage: "");
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.PackageUnknown, "App B"));
+        AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
+    public async Task Deploy_StateLostWhileAPackageIsFetched_RefusesAnEmptyConfirmation()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        File.Delete(Path.Combine(_app.Path, "deploy-state.json"));
+
+        var report = await CreateService().DeployAsync("App B", expectedPackage: "");
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.PackageUnknown, "App B"));
+        AssertNothingChanged(("app.dll", "v0"));
+    }
+
+    [Fact]
     public async Task Deploy_InstallDirMissing_FailsBeforeAnyChange()
     {
         D.InstallDir = Path.Combine(_app.Path, "install", "Missing");
@@ -1548,7 +1604,7 @@ public class DeploymentServiceTests : IDisposable
 
     /// <summary>
     /// The real state store, except that a write fails (as with the state file held elsewhere): the next one once
-    /// armed, and every one whose result matches <see cref="FailWhen"/>.
+    /// armed, and every one whose result matches <see cref="FailWhen"/>; and a read once armed.
     /// </summary>
     private sealed class FailingStateStore(IDeployStateStore inner) : IDeployStateStore
     {
@@ -1556,7 +1612,18 @@ public class DeploymentServiceTests : IDisposable
 
         public Func<DeployState, bool>? FailWhen { get; init; }
 
-        public Task<DeployStateReadResult> ReadAsync(CancellationToken cancellationToken = default) => inner.ReadAsync(cancellationToken);
+        /// <summary>The next read reports the state unreadable (its lock held past the timeout).</summary>
+        public bool UnreadableNextRead { get; set; }
+
+        public Task<DeployStateReadResult> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            if (!UnreadableNextRead)
+                return inner.ReadAsync(cancellationToken);
+
+            UnreadableNextRead = false;
+            return Task.FromResult(new DeployStateReadResult(
+                new DeployState(), [new OperationMessage(OperationCodes.StateUnreadable, "lock timeout")]));
+        }
 
         public async Task<DeployStateUpdateResult> UpdateAsync(
             Func<DeployState, DeployState> update, CancellationToken cancellationToken = default)

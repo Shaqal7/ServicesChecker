@@ -20,7 +20,7 @@ public interface IDeploymentService
     /// <param name="expectedPackage">
     /// Fetch id (<see cref="DeploymentInfo.FetchId"/>) of the fetched package the caller confirmed, empty when nothing
     /// was fetched; checked under the locks, and the deployment fails before any change when the source was fetched
-    /// again since (<c>packageChanged</c>) or its folder holds an unknown package (<c>packageUnknown</c>). Null: no check.
+    /// again since (<c>packageChanged</c>) or its folder holds a package the state does not record (<c>packageUnknown</c>). Null: no check.
     /// </param>
     Task<OperationReport> DeployAsync(
         string deploymentName,

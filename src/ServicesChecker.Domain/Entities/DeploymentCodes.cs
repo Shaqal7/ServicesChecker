@@ -97,8 +97,9 @@ public static class DeploymentCodes
     public const string PackageChanged = "packageChanged";
 
     /// <summary>
-    /// The last fetch of the source replaced its folder but did not save what it fetched, so the confirmed package
-    /// cannot be told from the one in the folder: fetch the source again. Arguments: source name.
+    /// The deploy state does not record which package the folder of the source holds (a fetch replaced it and did not
+    /// save its state, or the state was lost), so it cannot be the confirmed one: fetch the source again. Arguments:
+    /// source name.
     /// </summary>
     public const string PackageUnknown = "packageUnknown";
 

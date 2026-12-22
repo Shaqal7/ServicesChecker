@@ -324,7 +324,8 @@ public sealed partial class PackageFetchService : IPackageFetchService
             // The last point where cancellation is honoured: from here on the operation finishes consistently.
             cancellationToken.ThrowIfCancellationRequested();
             run.Begin(PackageFetchCodes.StepReplace, targetPath);
-            if (!await ForgetFetchedAsync(run, source, last))
+            var (forgotten, previous) = await ForgetFetchedAsync(run, source);
+            if (!forgotten)
                 return;
 
             keepStaging = !Replace(run, root, source, content, Path.Combine(runDirectory, PreviousDirectory));
@@ -332,7 +333,7 @@ public sealed partial class PackageFetchService : IPackageFetchService
             {
                 // The previous package is back in place (or the target was never touched): so is its state.
                 if (!keepStaging)
-                    await RestoreFetchedAsync(run, source, last);
+                    await RestoreFetchedAsync(run, source, previous);
                 return;
             }
 
@@ -701,33 +702,40 @@ public sealed partial class PackageFetchService : IPackageFetchService
     /// <summary>
     /// Before the replace: the state of the source stops describing the folder (no identity, no fetch id), so a
     /// deploy confirmed for the previous package cannot pass if the replace succeeds and the state of the new
-    /// package is not saved. When this cannot be saved, the fetch fails with nothing changed.
+    /// package is not saved. When this cannot be saved, the fetch fails with nothing changed. Returns the entry it
+    /// replaced, taken in the same write (not from an earlier read, which may have found the state unreadable).
     /// </summary>
-    private async Task<bool> ForgetFetchedAsync(FetchRun run, PackageSource source, SourceState? last)
+    private async Task<(bool Saved, SourceState? Previous)> ForgetFetchedAsync(FetchRun run, PackageSource source)
     {
+        SourceState? previous = null;
         var update = await _stateStore.UpdateAsync(state =>
         {
-            state.Sources[source.Name] = new SourceState { Version = last?.Version, FetchedAt = last?.FetchedAt };
+            state.Sources.TryGetValue(source.Name, out previous);
+            state.Sources[source.Name] = new SourceState { Version = previous?.Version, FetchedAt = previous?.FetchedAt };
             return state;
         }, CancellationToken.None);
 
         run.AddWarnings(update.Warnings);
         if (update.Saved)
-            return true;
+            return (true, previous);
 
         run.Fail(update.Error ?? new OperationMessage(OperationCodes.StateNotSaved, "unknown reason"));
-        return false;
+        return (false, null);
     }
 
-    /// <summary>After a failed replace that left the previous package in place: its state describes the folder again.</summary>
-    private async Task RestoreFetchedAsync(FetchRun run, PackageSource source, SourceState? last)
+    /// <summary>
+    /// After a failed replace that left the previous package in place: the entry taken by
+    /// <see cref="ForgetFetchedAsync"/> describes the folder again (none: the entry is removed, and a deploy treats an
+    /// existing folder without an entry as a package nothing records).
+    /// </summary>
+    private async Task RestoreFetchedAsync(FetchRun run, PackageSource source, SourceState? previous)
     {
         var update = await _stateStore.UpdateAsync(state =>
         {
-            if (last is null)
+            if (previous is null)
                 state.Sources.Remove(source.Name);
             else
-                state.Sources[source.Name] = last;
+                state.Sources[source.Name] = previous;
             return state;
         }, CancellationToken.None);
 
