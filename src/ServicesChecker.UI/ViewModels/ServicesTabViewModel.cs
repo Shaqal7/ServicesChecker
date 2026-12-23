@@ -27,6 +27,12 @@ public partial class ServicesTabViewModel : ViewModelBase
     private string? _autoRefreshError;
     private readonly List<ServiceItemViewModel> _allServices = [];
 
+    /// <summary>
+    /// Writing the statuses reads <c>services.json</c> and writes it back; a service added or removed in between
+    /// would be undone. The steps interleave at their awaits even on one thread, so they take turns here.
+    /// </summary>
+    private readonly SemaphoreSlim _servicesFileGate = new(1, 1);
+
     [ObservableProperty]
     private ObservableCollection<ServiceItemViewModel> _services = [];
 
@@ -247,6 +253,7 @@ public partial class ServicesTabViewModel : ViewModelBase
     /// </summary>
     private async Task PersistStatusesAsync()
     {
+        await _servicesFileGate.WaitAsync();
         try
         {
             var local = _allServices.Where(s => !s.IsFromProfile).ToList();
@@ -275,6 +282,23 @@ public partial class ServicesTabViewModel : ViewModelBase
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // The statuses are only a cache for the next start; a broken file is reported when the list is loaded.
+        }
+        finally
+        {
+            _servicesFileGate.Release();
+        }
+    }
+
+    private async Task WithServicesFileAsync(Func<Task> change)
+    {
+        await _servicesFileGate.WaitAsync();
+        try
+        {
+            await change();
+        }
+        finally
+        {
+            _servicesFileGate.Release();
         }
     }
 
@@ -370,7 +394,7 @@ public partial class ServicesTabViewModel : ViewModelBase
                 Status = ServiceStatus.Unknown
             };
 
-            await _serviceRepository.AddAsync(entity);
+            await WithServicesFileAsync(() => _serviceRepository.AddAsync(entity));
 
             // A local item with the name of a profile item replaces it (spec 4.5).
             var replaced = _allServices.FirstOrDefault(s => s.IsFromProfile
@@ -409,7 +433,7 @@ public partial class ServicesTabViewModel : ViewModelBase
             return;
         }
 
-        await _serviceRepository.RemoveAsync(service.Name);
+        await WithServicesFileAsync(() => _serviceRepository.RemoveAsync(service.Name));
         if (service.Origin == ItemOrigin.LocalOverride)
         {
             // The profile item of the same name shows again.
