@@ -7,6 +7,7 @@ using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
 using ServicesChecker.UI.Resources;
 using ServicesChecker.UI.Tests.TestDoubles;
 using ServicesChecker.UI.ViewModels;
@@ -23,6 +24,7 @@ public class ServicesTabAutoRefreshTests
     private readonly Mock<IServiceRepository> _repository = new();
     private readonly Mock<IRestEndpointChecker> _checker = new();
     private readonly SignallingCounter _checks = new();
+    private readonly FakeMergedConfiguration _merged;
 
     public ServicesTabAutoRefreshTests()
     {
@@ -33,6 +35,7 @@ public class ServicesTabAutoRefreshTests
         ]);
         _checker.Setup(x => x.CheckHealthAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ServiceStatus.Available);
+        _merged = new FakeMergedConfiguration(_repository.Object);
     }
 
     [Fact]
@@ -41,9 +44,11 @@ public class ServicesTabAutoRefreshTests
         var viewModel = Create();
         using var release = new ManualResetEventSlim();
         var firstCheckStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checkedNames = new List<string>();
         _checker.Setup(x => x.CheckHealthAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns((string name, CancellationToken _) =>
             {
+                lock (checkedNames) checkedNames.Add(name);
                 if (_checks.Increment() == 1)
                 {
                     // Holds the refresh between the first and the second service of the list.
@@ -71,7 +76,9 @@ public class ServicesTabAutoRefreshTests
 
         viewModel.AutoRefreshTask.IsCompleted.Should().BeFalse("the loop goes on after the list has changed");
         viewModel.ErrorMessage.Should().BeNull();
-        _checks.Count.Should().BeGreaterThanOrEqualTo(2, "the next cycle refreshes the services that are left");
+        lock (checkedNames)
+            checkedNames.Should().Equal(["http://a/health", "http://b/health", "http://a/health"],
+                "the cycle under way finishes its copy of the list and the next one checks the services that are left");
         viewModel.StopAutoRefresh();
     }
 
@@ -127,8 +134,32 @@ public class ServicesTabAutoRefreshTests
         await saves.ReachedAsync(1);
         await _clock.Timers.ReachedAsync(3);
         viewModel.AutoRefreshTask.IsCompleted.Should().BeFalse();
+        viewModel.ErrorMessage.Should().BeNull("a refresh that works again takes the message back");
         viewModel.StopAutoRefresh();
         await viewModel.AutoRefreshTask.WaitAsync(HangGuard);
+    }
+
+    [Fact]
+    public async Task AutoRefresh_RefreshThrowsWhileAnotherErrorIsShown_KeepsThatError()
+    {
+        _merged.Problems.Add(new ConfigProblem(ConfigurationFiles.Services, ConfigProblem.WholeFileEntry, "corrupt"));
+        var viewModel = Create();
+        var shown = string.Format(CultureInfo.CurrentCulture, Strings.ServicesFileUnreadable, "corrupt");
+        viewModel.ErrorMessage.Should().Be(shown);
+        _repository.SetupSequence(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException("read cancelled"))
+            .ReturnsAsync([]);
+        viewModel.StartAutoRefresh();
+        await _clock.Timers.ReachedAsync(1);
+
+        _clock.Advance(Interval);
+        await Task.WhenAny(viewModel.AutoRefreshTask, _clock.Timers.ReachedAsync(2));
+        viewModel.ErrorMessage.Should().Be(shown);
+
+        _clock.Advance(Interval);
+        await _clock.Timers.ReachedAsync(3);
+        viewModel.ErrorMessage.Should().Be(shown, "the loop takes back only its own message");
+        viewModel.StopAutoRefresh();
     }
 
     private ServicesTabViewModel Create()
@@ -139,7 +170,7 @@ public class ServicesTabAutoRefreshTests
 
         var viewModel = new ServicesTabViewModel(_repository.Object, Mock.Of<IWindowsServiceManager>(),
             _checker.Object, Mock.Of<IDockerContainerManager>(), Mock.Of<ISettingsRepository>(),
-            Mock.Of<IClipboardService>(), new FakeMergedConfiguration(_repository.Object), feature.Object, _clock);
+            Mock.Of<IClipboardService>(), _merged, feature.Object, _clock);
 
         // The constructor has loaded and checked both services already.
         viewModel.Services.Should().HaveCount(2);

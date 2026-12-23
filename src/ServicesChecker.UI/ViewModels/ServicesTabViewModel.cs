@@ -24,6 +24,7 @@ public partial class ServicesTabViewModel : ViewModelBase
 
     private readonly TimeProvider _timeProvider;
     private CancellationTokenSource? _refreshCts;
+    private string? _autoRefreshError;
     private readonly List<ServiceItemViewModel> _allServices = [];
 
     [ObservableProperty]
@@ -125,12 +126,21 @@ public partial class ServicesTabViewModel : ViewModelBase
             try
             {
                 await RefreshStatusesAsync();
+
+                // The loop takes back only its own message, once a refresh works again.
+                if (_autoRefreshError is not null && ErrorMessage == _autoRefreshError)
+                    ClearError();
+                _autoRefreshError = null;
             }
             catch (Exception ex)
             {
-                // A failed refresh does not end the loop; the next cycle tries again.
-                if (!token.IsCancellationRequested)
-                    SetError(string.Format(CultureInfo.CurrentCulture, Strings.ServicesAutoRefreshFailed, ex.Message));
+                // A failed refresh does not end the loop; the next cycle tries again. Another message shown
+                // already (an unreadable services file, a failed command) is not replaced.
+                if (!token.IsCancellationRequested && (ErrorMessage is null || ErrorMessage == _autoRefreshError))
+                {
+                    _autoRefreshError = string.Format(CultureInfo.CurrentCulture, Strings.ServicesAutoRefreshFailed, ex.Message);
+                    SetError(_autoRefreshError);
+                }
             }
         }
     }
@@ -174,7 +184,8 @@ public partial class ServicesTabViewModel : ViewModelBase
 
     private async Task RefreshStatusesAsync()
     {
-        // A copy: the list may change while the checks run, and the services removed by then are left alone.
+        // A copy: the list may change while the checks run. A service removed meanwhile is still checked, but
+        // its status is no longer written to the file.
         var tasks = _allServices.ToList().Select(async service =>
         {
             if (service.IsBusy) return;
