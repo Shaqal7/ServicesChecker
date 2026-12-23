@@ -1,6 +1,7 @@
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
 using ServicesChecker.Mcp.Formatting;
 
 namespace ServicesChecker.Mcp;
@@ -179,13 +180,14 @@ public sealed class McpToolService
                 if (result.Succeeded)
                 {
                     var done = $"Service \"{service}\" {(start ? "started" : "stopped")}. Current status: {status}.";
-                    return new Outcome(new McpToolResult(done, false), OperationStatus.Success, [step], []);
+                    return new Outcome(new McpToolResult(DisplayText.Escape(done), false), OperationStatus.Success, [step], []);
                 }
 
                 var message = ControlError(service, result, start);
                 var text = ReportTextFormatter.Message(message);
-                if (!string.IsNullOrWhiteSpace(result.Message) && !text.Contains(result.Message, StringComparison.Ordinal))
-                    text += $" Reason: {result.Message}";
+                var reason = DisplayText.Escape(result.Message ?? string.Empty);
+                if (!string.IsNullOrWhiteSpace(result.Message) && !text.Contains(reason, StringComparison.Ordinal))
+                    text += $" Reason: {reason}";
                 text += $" Current status: {status}.";
                 return new Outcome(new McpToolResult(text, true), OperationStatus.Failed, [step], [message]);
             }

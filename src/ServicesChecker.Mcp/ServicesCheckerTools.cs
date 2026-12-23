@@ -3,6 +3,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Infrastructure.Configuration;
 using ServicesChecker.Mcp.Formatting;
 
 namespace ServicesChecker.Mcp;
@@ -111,7 +112,7 @@ public sealed class ServicesCheckerTools(McpToolService service)
             target.Report(new ProgressNotificationValue
             {
                 Progress = Interlocked.Increment(ref _count),
-                Message = string.IsNullOrEmpty(value.Target) ? message : $"{value.Target}: {message}"
+                Message = string.IsNullOrEmpty(value.Target) ? message : $"{DisplayText.Escape(value.Target)}: {message}"
             });
         }
     }

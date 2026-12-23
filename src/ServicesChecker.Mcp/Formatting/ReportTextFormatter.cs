@@ -4,6 +4,7 @@ using System.Text;
 using ServicesChecker.Application.Formatting;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
 
 namespace ServicesChecker.Mcp.Formatting;
 
@@ -11,6 +12,8 @@ namespace ServicesChecker.Mcp.Formatting;
 /// English texts of operation reports for MCP tool results. The texts are the <c>Operation_</c>, <c>Step_</c>,
 /// <c>Message_</c>, <c>Status_</c> and <c>Report*</c> entries of the UI resources (the same file, compiled into this
 /// assembly), always read in the neutral (English) culture. An unknown code is shown with its arguments.
+/// Arguments, names, paths, file content and command output go through <see cref="DisplayText.Escape"/>, so a value
+/// cannot break out of its line.
 /// </summary>
 public static class ReportTextFormatter
 {
@@ -27,19 +30,21 @@ public static class ReportTextFormatter
 
     public static string Result(StepResult result) => Formatter.Result(result);
 
-    public static string Message(OperationMessage message) => Formatter.Message(message);
+    public static string Message(OperationMessage message) => DisplayText.Escape(Formatter.Message(message));
 
     /// <summary>A finished step with its recorded arguments.</summary>
-    public static string Step(string code, IReadOnlyList<string> arguments) => Formatter.Step(code, arguments);
+    public static string Step(string code, IReadOnlyList<string> arguments) =>
+        DisplayText.Escape(Formatter.Step(code, arguments));
 
     /// <summary>A step that starts or a file that was processed: the arguments known at that moment.</summary>
-    public static string Progress(string code, IReadOnlyList<string> arguments) => Formatter.Progress(code, arguments);
+    public static string Progress(string code, IReadOnlyList<string> arguments) =>
+        DisplayText.Escape(Formatter.Progress(code, arguments));
 
     /// <summary>The whole report: title with status, errors, warnings, steps, differing compared files and command output.</summary>
     public static string Report(OperationReport report)
     {
         var text = new StringBuilder();
-        text.Append(Text("ReportTitle", Operation(report.Operation), report.Target))
+        text.Append(DisplayText.Escape(Text("ReportTitle", Operation(report.Operation), report.Target)))
             .Append(" - ")
             .AppendLine(Status(report.Status));
 
@@ -56,11 +61,12 @@ public static class ReportTextFormatter
             text.AppendLine().AppendLine(Text("ReportDifferencesHeader"));
             foreach (var difference in report.FileDifferences)
             {
-                text.Append("- ").AppendLine(Text("ReportDifferenceHeader", difference.RelativePath, difference.PackagePath, difference.InstalledPath));
+                text.Append("- ").AppendLine(DisplayText.Escape(
+                    Text("ReportDifferenceHeader", difference.RelativePath, difference.PackagePath, difference.InstalledPath)));
                 if (difference.Binary)
                     text.Append("    ").AppendLine(Text("ReportDifferenceBinary"));
                 foreach (var line in difference.DiffLines)
-                    text.Append("    ").AppendLine(line);
+                    text.Append("    ").AppendLine(DisplayText.Escape(line, keepTabs: true));
                 if (difference.Truncated)
                     text.Append("    ").AppendLine(Text("ReportDifferenceTruncated"));
             }
@@ -70,7 +76,7 @@ public static class ReportTextFormatter
         {
             text.AppendLine().AppendLine(Text("ReportOutputHeader"));
             foreach (var line in report.CommandOutput)
-                text.Append("    ").AppendLine(line);
+                text.Append("    ").AppendLine(DisplayText.Escape(line, keepTabs: true));
         }
 
         return text.ToString().TrimEnd();
@@ -94,6 +100,6 @@ public static class ReportTextFormatter
 
         text.AppendLine().AppendLine(Text(header));
         foreach (var item in items)
-            text.Append("- ").AppendLine(item);
+            text.Append("- ").AppendLine(DisplayText.Escape(item));
     }
 }

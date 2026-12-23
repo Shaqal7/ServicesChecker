@@ -269,13 +269,13 @@ The server has the rights of the client process that starts it: controlling Wind
 
 | Tool | Arguments | Does |
 |---|---|---|
-| `get_status` | - | services and endpoints with status, log files (name and path, not their content), sources, deployments, profile state, rejected entries; control and formatting characters in values are written as `[U+XXXX]` |
+| `get_status` | - | services and endpoints with status, log files (name and path, not their content), sources, deployments, profile state, rejected entries |
 | `start_service`, `stop_service` | `name` | controls a configured Windows service; refused while a deployment that stops it is busy |
 | `fetch_packages` | `names` (optional), `force` | fetches the listed or all sources |
 | `deploy`, `update` | `name`, `force` | deploys, or fetches and deploys |
 | `rollback` | `name` | restores the latest backup |
 
-Tools accept only names from the configuration, never paths or commands. All tools except `get_status` are marked destructive. An operation that has started runs to its end even if the client cancels or disconnects. Every call is written to the operation log, including `get_status`, so frequent polling makes the log grow. The working folder is set in the application, on the Configuration tab.
+Tools accept only names from the configuration, never paths or commands. In every result and progress message, control and formatting characters and unpaired surrogates of configured values, file content and command output are written as `[U+XXXX]` (tabs of file content and command output are kept). All tools except `get_status` are marked destructive. An operation that has started runs to its end even if the client cancels or disconnects. Every call is written to the operation log, including `get_status`, so frequent polling makes the log grow. The working folder is set in the application, on the Configuration tab.
 
 While an MCP server of the same executable is running, the application postpones its self-update; close the client session first.
 
