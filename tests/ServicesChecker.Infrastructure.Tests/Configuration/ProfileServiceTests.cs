@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
@@ -20,13 +21,14 @@ public class ProfileServiceTests : IDisposable
     private readonly AppSettings _settings = new();
     private TimeSpan _delay = TimeSpan.Zero;
     private TimeSpan _timeout = TimeSpan.FromSeconds(10);
+    private TaskCompletionSource<string>? _blockedRead;
 
     private static readonly string PathA = Path.Combine(Path.GetTempPath(), "share", "profile-a.json");
     private static readonly string PathB = Path.Combine(Path.GetTempPath(), "share", "profile-b.json");
 
     public void Dispose() => _app.Dispose();
 
-    private ProfileService CreateService()
+    private ProfileService CreateService(TimeProvider? timeProvider = null)
     {
         var settings = new Mock<ISettingsRepository>();
         settings.Setup(s => s.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _settings);
@@ -35,6 +37,8 @@ public class ProfileServiceTests : IDisposable
         reader.Setup(r => r.ReadAllTextAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns<string, CancellationToken>(async (path, _) =>
             {
+                if (_blockedRead is not null)
+                    return await _blockedRead.Task; // deliberately ignores the token, like a blocked SMB open
                 if (_delay > TimeSpan.Zero)
                     await Task.Delay(_delay); // deliberately ignores the token, like a blocked SMB open
                 if (_unreachable.Contains(path) || !_remote.ContainsKey(path))
@@ -46,7 +50,7 @@ public class ProfileServiceTests : IDisposable
         env.Setup(e => e.Get(It.IsAny<string>())).Returns<string>(n => _env.GetValueOrDefault(n));
 
         return new ProfileService(settings.Object, reader.Object, env.Object, _app.FileSystem,
-            new ProfileLoadOptions { LoadTimeout = _timeout });
+            new ProfileLoadOptions { LoadTimeout = _timeout }, timeProvider ?? TimeProvider.System);
     }
 
     [Fact]
@@ -218,16 +222,22 @@ public class ProfileServiceTests : IDisposable
     public async Task LoadAsync_SlowShare_EndsAsUnavailableInsteadOfHanging()
     {
         _settings.ProfilePath = PathA;
-        _remote[PathA] = ProfileA;
-        _delay = TimeSpan.FromSeconds(5);
-        _timeout = TimeSpan.FromMilliseconds(100);
+        _blockedRead = new TaskCompletionSource<string>();
+        // Longer than the hang guard below, so only the injected clock can end the load in time.
+        _timeout = TimeSpan.FromMinutes(5);
+        var clock = new FakeTimeProvider();
 
-        var started = DateTime.UtcNow;
-        var result = await CreateService().LoadAsync();
+        var load = CreateService(clock).LoadAsync();
+        clock.Advance(_timeout - TimeSpan.FromTicks(1));
+        load.IsCompleted.Should().BeFalse();
+        clock.Advance(TimeSpan.FromTicks(1));
+        // Guard against a hang only; the outcome does not depend on how fast the load finishes.
+        var result = await load.WaitAsync(TimeSpan.FromSeconds(30));
 
-        (DateTime.UtcNow - started).Should().BeLessThan(TimeSpan.FromSeconds(3));
         result.State.Should().Be(ProfileState.Unavailable);
         result.Reason.Should().Contain("timed out");
+        _blockedRead.Task.IsCompleted.Should().BeFalse();
+        _blockedRead.SetResult(ProfileA);
     }
 
     [Fact]
