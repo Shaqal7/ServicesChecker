@@ -37,7 +37,18 @@ jobs:
         run: dotnet build ServicesChecker.sln --configuration Release --no-restore
 
       - name: Run tests
-        run: dotnet test ServicesChecker.sln --configuration Release --no-build --verbosity normal
+        id: tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          dotnet test ServicesChecker.sln --configuration Release --no-build --verbosity normal 2>&1 |
+            ForEach-Object { "$_" } | Tee-Object -FilePath test-output.log
+          exit $LASTEXITCODE
+
+      - name: Report failed tests
+        if: failure() && steps.tests.outcome == 'failure'
+        shell: pwsh
+        run: ./.github/scripts/report-failed-tests.ps1 -LogPath test-output.log
 
       - name: Generate version tag
         id: version

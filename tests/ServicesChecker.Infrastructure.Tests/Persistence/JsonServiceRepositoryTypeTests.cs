@@ -135,7 +135,7 @@ public sealed class JsonServiceRepositoryTypeTests : IDisposable
         var settings = new JsonSettingsRepository(_app.FileSystem);
         var service = new MergedConfigurationService(
             settings,
-            new ProfileService(settings, new FileProfileReader(), new NoVariables(), _app.FileSystem, new ProfileLoadOptions()),
+            new ProfileService(settings, new FileProfileReader(), new NoVariables(), _app.FileSystem, new ProfileLoadOptions(), TimeProvider.System),
             Repository(),
             new JsonLogFileRepository(_app.FileSystem),
             new JsonPackagesConfigRepository(_app.FileSystem));

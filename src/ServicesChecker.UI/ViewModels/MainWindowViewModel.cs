@@ -168,12 +168,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private async Task LoadSettingsAsync()
     {
         var settings = await _settingsRepository.GetAsync();
-        // If System theme is loaded, default to Dark
-        CurrentTheme = settings.Theme == ThemeMode.System
-            ? ThemeMode.Dark
-            : settings.Theme;
+        CurrentTheme = settings.Theme;
 
-        // Dark is also the initial value: loading it raises no change, and the application still follows the system.
+        // Applied explicitly: a loaded value equal to the initial one raises no change.
         ApplyTheme(CurrentTheme);
     }
 
@@ -196,10 +193,11 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private async Task ToggleThemeAsync()
     {
-        // Toggle between Light and Dark only
-        CurrentTheme = CurrentTheme == ThemeMode.Light
-            ? ThemeMode.Dark
-            : ThemeMode.Light;
+        // The button switches between Light and Dark only; from System it switches to the opposite of what is shown.
+        var shownDark = CurrentTheme == ThemeMode.System
+            ? Avalonia.Application.Current?.ActualThemeVariant == ThemeVariant.Dark
+            : CurrentTheme == ThemeMode.Dark;
+        CurrentTheme = shownDark ? ThemeMode.Light : ThemeMode.Dark;
 
         var settings = await _settingsRepository.GetAsync();
         settings.Theme = CurrentTheme;

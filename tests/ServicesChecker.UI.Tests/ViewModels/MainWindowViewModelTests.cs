@@ -29,18 +29,18 @@ public class MainWindowViewModelTests
             Mock.Of<ISettingsRepository>(),
             Mock.Of<IClipboardService>(),
             Mock.Of<IMergedConfigurationService>(),
-            Mock.Of<IDockerFeatureService>());
+            Mock.Of<IDockerFeatureService>(), TimeProvider.System);
 
         _mockConfigurationTab = new Mock<ConfigurationTabViewModel>(
             Mock.Of<ILogFileRepository>(),
             Mock.Of<IFileSystemService>(),
             Mock.Of<IMergedConfigurationService>(),
             Mock.Of<ISettingsRepository>(),
-            Mock.Of<IEnvironmentVariables>());
+            Mock.Of<IEnvironmentVariables>(), TimeProvider.System);
 
         _mockStatisticsTab = new Mock<StatisticsTabViewModel>(
             Mock.Of<IDockerStorageService>(),
-            Mock.Of<IDockerFeatureService>());
+            Mock.Of<IDockerFeatureService>(), TimeProvider.System);
 
         _mockSettingsRepository = new Mock<ISettingsRepository>();
         _mockSettingsRepository.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
@@ -267,6 +267,35 @@ public class MainWindowViewModelTests
         CreateViewModel();
 
         application.RequestedThemeVariant.Should().Be(ThemeVariant.Dark);
+    }
+
+    [AvaloniaFact]
+    public void SavedSystemTheme_FollowsTheSystemAtStartup()
+    {
+        var application = Avalonia.Application.Current!;
+        application.RequestedThemeVariant = ThemeVariant.Dark;
+
+        var viewModel = CreateViewModel(); // the settings hold ThemeMode.System
+
+        viewModel.CurrentTheme.Should().Be(ThemeMode.System);
+        application.RequestedThemeVariant.Should().Be(ThemeVariant.Default);
+    }
+
+    [AvaloniaFact]
+    public async Task ToggleTheme_FromSystem_SwitchesToTheOppositeOfTheShownThemeAndSavesIt()
+    {
+        var application = Avalonia.Application.Current!;
+        application.RequestedThemeVariant = ThemeVariant.Dark;
+        var viewModel = CreateViewModel(); // the settings hold ThemeMode.System
+        application.ActualThemeVariant.Should().Be(ThemeVariant.Light, "the headless platform reports a light system theme");
+
+        await viewModel.ToggleThemeCommand.ExecuteAsync(null);
+
+        viewModel.CurrentTheme.Should().Be(ThemeMode.Dark);
+        application.RequestedThemeVariant.Should().Be(ThemeVariant.Dark);
+        _mockSettingsRepository.Verify(
+            x => x.SaveAsync(It.Is<AppSettings>(s => s.Theme == ThemeMode.Dark), It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     private MainWindowViewModel CreateViewModel()

@@ -24,19 +24,22 @@ public sealed class ProfileService : IProfileService
     private readonly IEnvironmentVariables _environment;
     private readonly IFileSystemService _fileSystem;
     private readonly ProfileLoadOptions _options;
+    private readonly TimeProvider _timeProvider;
 
     public ProfileService(
         ISettingsRepository settings,
         IProfileReader reader,
         IEnvironmentVariables environment,
         IFileSystemService fileSystem,
-        ProfileLoadOptions options)
+        ProfileLoadOptions options,
+        TimeProvider timeProvider)
     {
         _settings = settings;
         _reader = reader;
         _environment = environment;
         _fileSystem = fileSystem;
         _options = options;
+        _timeProvider = timeProvider;
     }
 
     private string CachePath => Path.Combine(_fileSystem.GetAppDirectory(), ConfigurationFiles.ProfileCache);
@@ -110,7 +113,7 @@ public sealed class ProfileService : IProfileService
         // so the read runs on the thread pool and is abandoned when the time limit passes.
         var read = Task.Run(() => _reader.ReadAllTextAsync(path, cancellationToken), CancellationToken.None);
         _ = read.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-        return await read.WaitAsync(_options.LoadTimeout, cancellationToken);
+        return await read.WaitAsync(_options.LoadTimeout, _timeProvider, cancellationToken);
     }
 
     private async Task TryWriteCacheAsync(string path, string profileText, List<ConfigProblem> problems, CancellationToken cancellationToken)

@@ -22,6 +22,7 @@ public partial class ServicesTabViewModel : ViewModelBase
     private readonly IMergedConfigurationService _mergedConfiguration;
     private readonly IDockerFeatureService _dockerFeature;
 
+    private readonly TimeProvider _timeProvider;
     private CancellationTokenSource? _refreshCts;
     private readonly List<ServiceItemViewModel> _allServices = [];
 
@@ -68,8 +69,10 @@ public partial class ServicesTabViewModel : ViewModelBase
         ISettingsRepository settingsRepository,
         IClipboardService clipboardService,
         IMergedConfigurationService mergedConfiguration,
-        IDockerFeatureService dockerFeature)
+        IDockerFeatureService dockerFeature,
+        TimeProvider? timeProvider = null)
     {
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _serviceRepository = serviceRepository;
         _windowsServiceManager = windowsServiceManager;
         _restEndpointChecker = restEndpointChecker;
@@ -88,19 +91,33 @@ public partial class ServicesTabViewModel : ViewModelBase
         await LoadContainersAsync();
     }
 
+    /// <summary>The loop started by the last <see cref="StartAutoRefresh"/>.</summary>
+    internal Task AutoRefreshTask { get; private set; } = Task.CompletedTask;
+
     public virtual void StartAutoRefresh()
     {
+        // At most one loop is live: a second Start replaces the first.
         StopAutoRefresh();
         _refreshCts = new CancellationTokenSource();
 
-        _ = Task.Run(async () =>
+        // The loop keeps its own token: the field is cleared or replaced while a refresh is still running.
+        var token = _refreshCts.Token;
+        AutoRefreshTask = Task.Run(async () =>
         {
-            while (!_refreshCts.Token.IsCancellationRequested)
+            while (!token.IsCancellationRequested)
             {
-                await Task.Delay(5000, _refreshCts.Token);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(5000), _timeProvider, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
                 await RefreshStatusesAsync();
             }
-        }, _refreshCts.Token);
+        });
     }
 
     public virtual void StopAutoRefresh()
