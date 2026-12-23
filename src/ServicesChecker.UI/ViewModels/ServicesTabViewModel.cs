@@ -24,7 +24,14 @@ public partial class ServicesTabViewModel : ViewModelBase
 
     private readonly TimeProvider _timeProvider;
     private CancellationTokenSource? _refreshCts;
+    private string? _autoRefreshError;
     private readonly List<ServiceItemViewModel> _allServices = [];
+
+    /// <summary>
+    /// Writing the statuses reads <c>services.json</c> and writes it back; a service added or removed in between
+    /// would be undone. The steps interleave at their awaits even on one thread, so they take turns here.
+    /// </summary>
+    private readonly SemaphoreSlim _servicesFileGate = new(1, 1);
 
     [ObservableProperty]
     private ObservableCollection<ServiceItemViewModel> _services = [];
@@ -101,23 +108,47 @@ public partial class ServicesTabViewModel : ViewModelBase
         _refreshCts = new CancellationTokenSource();
 
         // The loop keeps its own token: the field is cleared or replaced while a refresh is still running.
-        var token = _refreshCts.Token;
-        AutoRefreshTask = Task.Run(async () =>
-        {
-            while (!token.IsCancellationRequested)
-            {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(5000), _timeProvider, token);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
+        AutoRefreshTask = RunAutoRefreshAsync(_refreshCts.Token);
+    }
 
-                await RefreshStatusesAsync();
+    /// <summary>
+    /// Not on the thread pool: the loop resumes on the caller's context, which in the application is the UI
+    /// thread, where the service list is loaded, added to and removed from and where the items are bound to the
+    /// view. The status checks themselves do not hold that thread.
+    /// </summary>
+    private async Task RunAutoRefreshAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(5000), _timeProvider, token);
             }
-        });
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            try
+            {
+                await RefreshStatusesAsync();
+
+                // The loop takes back only its own message, once a refresh works again.
+                if (_autoRefreshError is not null && ErrorMessage == _autoRefreshError)
+                    ClearError();
+                _autoRefreshError = null;
+            }
+            catch (Exception ex)
+            {
+                // A failed refresh does not end the loop; the next cycle tries again. Another message shown
+                // already (an unreadable services file, a failed command) is not replaced.
+                if (!token.IsCancellationRequested && (ErrorMessage is null || ErrorMessage == _autoRefreshError))
+                {
+                    _autoRefreshError = string.Format(CultureInfo.CurrentCulture, Strings.ServicesAutoRefreshFailed, ex.Message);
+                    SetError(_autoRefreshError);
+                }
+            }
+        }
     }
 
     public virtual void StopAutoRefresh()
@@ -159,29 +190,40 @@ public partial class ServicesTabViewModel : ViewModelBase
 
     private async Task RefreshStatusesAsync()
     {
-        var tasks = _allServices.Select(async service =>
+        // A copy: the list may change while the checks run. A service removed meanwhile is still checked, but
+        // its status is no longer written to the file.
+        var tasks = _allServices.ToList().Select(async service =>
         {
             if (service.IsBusy) return;
 
+            var commandCount = service.CommandCount;
+            ServiceStatus status;
+            string? version = service.Version;
+            string? error = null;
             try
             {
                 if (service.Type == ServiceType.RestEndpoint)
                 {
-                    service.Status = await _restEndpointChecker.CheckHealthAsync(service.Name);
+                    status = await _restEndpointChecker.CheckHealthAsync(service.Name);
                 }
                 else
                 {
-                    service.Status = await _windowsServiceManager.GetStatusAsync(service.Name);
-                    service.Version = await _windowsServiceManager.GetVersionAsync(service.Name);
+                    status = await _windowsServiceManager.GetStatusAsync(service.Name);
+                    version = await _windowsServiceManager.GetVersionAsync(service.Name);
                 }
-                service.ErrorMessage = null;
             }
             catch (Exception ex)
             {
-                service.Status = ServiceStatus.Error;
-                service.ErrorMessage = ex.Message;
+                status = ServiceStatus.Error;
+                error = ex.Message;
             }
 
+            // A start, stop or restart begun during the check shows its own status and checks again when done.
+            if (service.IsBusy || service.CommandCount != commandCount) return;
+
+            service.Status = status;
+            service.Version = version;
+            service.ErrorMessage = error;
             service.LastChecked = DateTime.UtcNow;
         });
 
@@ -220,6 +262,7 @@ public partial class ServicesTabViewModel : ViewModelBase
     /// </summary>
     private async Task PersistStatusesAsync()
     {
+        await _servicesFileGate.WaitAsync();
         try
         {
             var local = _allServices.Where(s => !s.IsFromProfile).ToList();
@@ -248,6 +291,23 @@ public partial class ServicesTabViewModel : ViewModelBase
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // The statuses are only a cache for the next start; a broken file is reported when the list is loaded.
+        }
+        finally
+        {
+            _servicesFileGate.Release();
+        }
+    }
+
+    private async Task WithServicesFileAsync(Func<Task> change)
+    {
+        await _servicesFileGate.WaitAsync();
+        try
+        {
+            await change();
+        }
+        finally
+        {
+            _servicesFileGate.Release();
         }
     }
 
@@ -343,7 +403,7 @@ public partial class ServicesTabViewModel : ViewModelBase
                 Status = ServiceStatus.Unknown
             };
 
-            await _serviceRepository.AddAsync(entity);
+            await WithServicesFileAsync(() => _serviceRepository.AddAsync(entity));
 
             // A local item with the name of a profile item replaces it (spec 4.5).
             var replaced = _allServices.FirstOrDefault(s => s.IsFromProfile
@@ -382,7 +442,7 @@ public partial class ServicesTabViewModel : ViewModelBase
             return;
         }
 
-        await _serviceRepository.RemoveAsync(service.Name);
+        await WithServicesFileAsync(() => _serviceRepository.RemoveAsync(service.Name));
         if (service.Origin == ItemOrigin.LocalOverride)
         {
             // The profile item of the same name shows again.
@@ -402,6 +462,7 @@ public partial class ServicesTabViewModel : ViewModelBase
         try
         {
             service.IsBusy = true;
+            service.CommandCount++;
             service.Status = ServiceStatus.StartPending;
             await _windowsServiceManager.StartAsync(service.Name);
             await RefreshSingleServiceAsync(service);
@@ -425,6 +486,7 @@ public partial class ServicesTabViewModel : ViewModelBase
         try
         {
             service.IsBusy = true;
+            service.CommandCount++;
             service.Status = ServiceStatus.StopPending;
             await _windowsServiceManager.StopAsync(service.Name);
             await RefreshSingleServiceAsync(service);
@@ -448,6 +510,7 @@ public partial class ServicesTabViewModel : ViewModelBase
         try
         {
             service.IsBusy = true;
+            service.CommandCount++;
             service.Status = ServiceStatus.StopPending;
             await _windowsServiceManager.RestartAsync(service.Name);
             await RefreshSingleServiceAsync(service);

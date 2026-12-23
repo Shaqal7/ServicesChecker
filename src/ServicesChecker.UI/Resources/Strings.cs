@@ -78,6 +78,9 @@ public static class Strings
     /// <summary>Format with arguments: reason.</summary>
     public static string ServicesFileUnreadable => Get(nameof(ServicesFileUnreadable));
 
+    /// <summary>Format with arguments: reason.</summary>
+    public static string ServicesAutoRefreshFailed => Get(nameof(ServicesAutoRefreshFailed));
+
     public static string DockerNotRunning => Get(nameof(DockerNotRunning));
 
     public static string DockerNotInstalled => Get(nameof(DockerNotInstalled));

@@ -35,6 +35,9 @@ public partial class ServiceItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
+    /// <summary>How many starts, stops and restarts have begun; a check begun before the last one is out of date.</summary>
+    internal int CommandCount { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFromProfile))]
     [NotifyPropertyChangedFor(nameof(OriginText))]
