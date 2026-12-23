@@ -340,6 +340,41 @@ public class PackagesTabViewModelTests
         tab.Confirmation.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("deploy")]
+    [InlineData("update")]
+    public async Task Confirmation_WritesHiddenCharactersOfConfiguredAndPackageValuesAsCodes(string action)
+    {
+        const string name = "App\u202EA";
+        _harness.Sources.Add(new ConfigItem<PackageSource>(
+            new PackageSource { Name = name, Source = "\\\\server\\builds\u200B\\app", Target = "app" }, ItemOrigin.Profile));
+        _harness.DeploymentItems.Add(new ConfigItem<Deployment>(
+            new Deployment
+            {
+                Name = name,
+                From = name,
+                InstallDir = "D:\\Apps\\\u202Epp",
+                StopServices = ["Svc\nB"],
+                KillOnStopTimeout = ["worker\U000E0041", "host"],
+                PostDeploy = new PostDeployCommand { Command = "D:\\Apps\\run\u2066.exe", Args = "--all\u2028" }
+            },
+            ItemOrigin.Profile));
+        _harness.Infos[name] = PackagesTabHarness.Info(name, fetched: "1.\u200F2");
+        var tab = await _harness.CreateAsync();
+
+        await ExecuteAsync(tab.Deployments.Single(), action);
+
+        var confirmation = tab.Confirmation!;
+        confirmation.Title.Should().Contain("App[U+202E]A");
+        confirmation.InstallDirText.Should().Contain(@"D:\Apps\[U+202E]pp");
+        confirmation.Services.Should().Equal("Svc[U+000A]B");
+        confirmation.KillText.Should().Contain("worker[U+E0041], host");
+        confirmation.CommandText.Should().Contain(@"D:\Apps\run[U+2066].exe --all[U+2028]");
+        confirmation.SourceText.Should().Contain(@"\\server\builds[U+200B]\app");
+        if (action == "deploy")
+            confirmation.SourceText.Should().Contain("1.[U+200F]2");
+    }
+
     [Fact]
     public async Task Confirmation_ForRollback_DoesNotMentionThePostDeployCommand()
     {

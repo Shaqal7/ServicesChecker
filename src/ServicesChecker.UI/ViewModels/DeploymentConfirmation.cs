@@ -1,11 +1,15 @@
 using System.Globalization;
 using System.Text.Json;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Infrastructure.Configuration;
 using ServicesChecker.UI.Resources;
 
 namespace ServicesChecker.UI.ViewModels;
 
-/// <summary>What the user confirms before an operation that stops services.</summary>
+/// <summary>
+/// What the user confirms before an operation that stops services. The configured and package values in its texts
+/// are written through <see cref="DisplayText.Escape"/>, so the user reads what the operation will use.
+/// </summary>
 public sealed class DeploymentConfirmation
 {
     public DeploymentConfirmation(DeploymentItemViewModel item, DeploymentAction action)
@@ -20,15 +24,15 @@ public sealed class DeploymentConfirmation
             DeploymentAction.Deploy => Strings.PackagesConfirmDeploy,
             _ => Strings.PackagesConfirmRollback
         };
-        Title = string.Format(CultureInfo.CurrentCulture, title, item.Name);
+        Title = string.Format(CultureInfo.CurrentCulture, title, Shown(item.Name));
         Fingerprint = item.Fingerprint;
-        Services = [.. item.Configuration.StopServices];
-        InstallDirText = string.Format(CultureInfo.CurrentCulture, Strings.PackagesConfirmInstallDir, item.Configuration.InstallDir);
+        Services = [.. item.Configuration.StopServices.Select(Shown)];
+        InstallDirText = string.Format(CultureInfo.CurrentCulture, Strings.PackagesConfirmInstallDir, Shown(item.Configuration.InstallDir));
 
         if (item.Configuration.KillOnStopTimeout is { Count: > 0 } processes)
         {
             KillText = string.Format(
-                CultureInfo.CurrentCulture, Strings.PackagesConfirmKill, string.Join(", ", processes));
+                CultureInfo.CurrentCulture, Strings.PackagesConfirmKill, string.Join(", ", processes.Select(Shown)));
         }
 
         // A deploy copies the package fetched into the working folder, an update fetches the source first,
@@ -37,17 +41,19 @@ public sealed class DeploymentConfirmation
         {
             Package = item.FetchId ?? string.Empty;
             SourceText = string.Format(
-                CultureInfo.CurrentCulture, Strings.PackagesConfirmFetchedPackage, item.FetchedVersion, item.SourceLocation);
+                CultureInfo.CurrentCulture, Strings.PackagesConfirmFetchedPackage,
+                Shown(item.FetchedVersion), Shown(item.SourceLocation ?? string.Empty));
         }
         else if (action == DeploymentAction.Update && item.SourceLocation is { } location)
         {
-            SourceText = string.Format(CultureInfo.CurrentCulture, Strings.PackagesConfirmSource, location);
+            SourceText = string.Format(CultureInfo.CurrentCulture, Strings.PackagesConfirmSource, Shown(location));
         }
 
         // A rollback does not run the post-deploy command.
         if (action != DeploymentAction.Rollback && item.Configuration.PostDeploy is { } command)
         {
-            CommandLine = $"{command.Command} {command.Args}".TrimEnd();
+            // Escaped before trimming: a trailing line separator counts as white space.
+            CommandLine = $"{Shown(command.Command)} {Shown(command.Args ?? string.Empty)}".TrimEnd();
             CommandText = string.Format(CultureInfo.CurrentCulture, Strings.PackagesConfirmCommand, CommandLine);
         }
     }
@@ -99,4 +105,6 @@ public sealed class DeploymentConfirmation
         configuration.PackageSources
             .Select(s => s.Item)
             .FirstOrDefault(s => s.Name.Equals(deployment.From, StringComparison.OrdinalIgnoreCase));
+
+    private static string Shown(string value) => DisplayText.Escape(value);
 }
