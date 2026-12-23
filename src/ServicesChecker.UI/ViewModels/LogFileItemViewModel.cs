@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
 using ServicesChecker.UI.Resources;
 
 namespace ServicesChecker.UI.ViewModels;
@@ -62,7 +63,7 @@ public partial class LogFileItemViewModel : ObservableObject
         return new LogFileItemViewModel
         {
             FilePath = entity.FilePath,
-            FileName = entity.FileName,
+            FileName = DisplayText.LogFileName(entity.FileName, entity.FilePath),
             FileSizeBytes = entity.FileSizeBytes,
             Exists = entity.Exists,
             LastModified = entity.LastModified,

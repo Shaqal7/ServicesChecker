@@ -45,7 +45,7 @@ internal static class StatusText
             $"{s.Item.Name} [{Origin(s.Origin)}]: {statuses[i]} ({(s.Item.Type == ServiceType.RestEndpoint ? "REST endpoint" : "Windows service")})"));
 
         AppendSection(text, "Log files", configuration.LogFiles.Select(l =>
-            $"{LogName(l.Item)} [{Origin(l.Origin)}]: {l.Item.FilePath}"));
+            $"{DisplayText.LogFileName(l.Item.FileName, l.Item.FilePath)} [{Origin(l.Origin)}]: {l.Item.FilePath}"));
 
         var sources = await fetched;
         AppendSection(text, "Package sources", configuration.PackageSources.Select((s, i) =>
@@ -89,10 +89,6 @@ internal static class StatusText
         };
         return "Profile: " + line;
     }
-
-    /// <summary>The configured name of a log file; the file name of its path when the entry has none.</summary>
-    private static string LogName(LogFileInfo log) =>
-        string.IsNullOrWhiteSpace(log.FileName) ? Path.GetFileName(log.FilePath) : log.FileName;
 
     private static string SourceState(FetchedPackageInfo? info)
     {

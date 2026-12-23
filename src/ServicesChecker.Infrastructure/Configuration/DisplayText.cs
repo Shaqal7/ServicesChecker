@@ -7,6 +7,10 @@ namespace ServicesChecker.Infrastructure.Configuration;
 /// <summary>Configured text as it is shown to a person or an MCP client.</summary>
 public static class DisplayText
 {
+    /// <summary>The configured name of a log file; the file name of its path when the entry has none.</summary>
+    public static string LogFileName(string? fileName, string filePath) =>
+        string.IsNullOrWhiteSpace(fileName) ? Path.GetFileName(filePath) : fileName;
+
     /// <summary>
     /// True when <paramref name="value"/> holds a character that is invisible or changes how the text around it is
     /// displayed: a control, formatting, line or paragraph separator code point (also outside the basic plane, such
