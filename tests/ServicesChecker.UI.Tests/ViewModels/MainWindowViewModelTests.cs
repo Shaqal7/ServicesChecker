@@ -269,6 +269,35 @@ public class MainWindowViewModelTests
         application.RequestedThemeVariant.Should().Be(ThemeVariant.Dark);
     }
 
+    [AvaloniaFact]
+    public void SavedSystemTheme_FollowsTheSystemAtStartup()
+    {
+        var application = Avalonia.Application.Current!;
+        application.RequestedThemeVariant = ThemeVariant.Dark;
+
+        var viewModel = CreateViewModel(); // the settings hold ThemeMode.System
+
+        viewModel.CurrentTheme.Should().Be(ThemeMode.System);
+        application.RequestedThemeVariant.Should().Be(ThemeVariant.Default);
+    }
+
+    [AvaloniaFact]
+    public async Task ToggleTheme_FromSystem_SwitchesToTheOppositeOfTheShownThemeAndSavesIt()
+    {
+        var application = Avalonia.Application.Current!;
+        application.RequestedThemeVariant = ThemeVariant.Dark;
+        var viewModel = CreateViewModel(); // the settings hold ThemeMode.System
+        application.ActualThemeVariant.Should().Be(ThemeVariant.Light, "the headless platform reports a light system theme");
+
+        await viewModel.ToggleThemeCommand.ExecuteAsync(null);
+
+        viewModel.CurrentTheme.Should().Be(ThemeMode.Dark);
+        application.RequestedThemeVariant.Should().Be(ThemeVariant.Dark);
+        _mockSettingsRepository.Verify(
+            x => x.SaveAsync(It.Is<AppSettings>(s => s.Theme == ThemeMode.Dark), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
     private MainWindowViewModel CreateViewModel()
     {
         return new MainWindowViewModel(

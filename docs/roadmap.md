@@ -9,3 +9,4 @@ Jedyny tracker projektu: każdy wiersz ma ID `SC-<n>`, a jego aktualizacja (star
 | SC-3 | Lokalizacja istniejących ekranów | pomysł | — | — | przeniesienie tekstów starych zakładek do zasobów `.resx` |
 | SC-4 | Edytor źródeł paczek i wdrożeń w UI | pomysł | — | — | w SC-1 edycja w `packages.json` i profilu |
 | SC-5 | `CLAUDE.md` repo zgodny z kodem po SC-1 | zamknięte: scalone do `develop` (2026-12-23) | `feat/sc-5-claude-md` (usunięta po scaleniu) | `CLAUDE.md` | sama dokumentacja: .NET 10, `TreatWarningsAsErrors`, bez liczb testów, projekt MCP, paczki, wdrożenia, profil, Docker opcjonalny, CI i wydania; konfiguracja dla użytkownika tylko w `README.md` |
+| SC-6 | Motyw System podąża za Windows | zamknięte: scalone do `develop` (2026-12-23) | `feat/sc-6-motyw-systemowy` (usunięta po scaleniu) | — | zapisany `System` był pokazywany jako ciemny; przycisk w nagłówku zostaje przełącznikiem Jasny/Ciemny (decyzja Tomka), z `System` przełącza na przeciwny do widocznego |
