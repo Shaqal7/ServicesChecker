@@ -194,6 +194,56 @@ public class ServicesTabAutoRefreshTests
         viewModel.StopAutoRefresh();
     }
 
+    [Fact]
+    public async Task AutoRefresh_ServiceStoppedAndCheckedWhileItsCheckRuns_KeepsTheNewerStatus()
+    {
+        _repository.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+            [new ServiceInfo { Name = "Spooler", Type = ServiceType.WindowsService }]);
+        var manager = new Mock<IWindowsServiceManager>();
+        manager.Setup(x => x.GetStatusAsync("Spooler", It.IsAny<CancellationToken>())).ReturnsAsync(ServiceStatus.Running);
+        var viewModel = Create(manager.Object, expectedCount: 1);
+        var service = viewModel.Services.Single();
+        var check = new TaskCompletionSource<ServiceStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        manager.Setup(x => x.GetStatusAsync("Spooler", It.IsAny<CancellationToken>()))
+            .Returns(() => _checks.Increment() == 1 ? check.Task : Task.FromResult(ServiceStatus.Stopped));
+        manager.Setup(x => x.StopAsync("Spooler", It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        viewModel.StartAutoRefresh();
+        await _clock.Timers.ReachedAsync(1);
+        _clock.Advance(Interval);
+        await _checks.ReachedAsync(1);
+
+        await viewModel.StopServiceCommand.ExecuteAsync(service);
+        service.Status.Should().Be(ServiceStatus.Stopped);
+        check.SetResult(ServiceStatus.Running);
+        await _clock.Timers.ReachedAsync(2);
+
+        service.Status.Should().Be(ServiceStatus.Stopped, "the check begun before the stop is out of date");
+        viewModel.StopAutoRefresh();
+    }
+
+    [Fact]
+    public async Task AutoRefresh_OwnErrorReplacedByAnother_KeepsTheOtherAfterRecovery()
+    {
+        var viewModel = Create();
+        _repository.SetupSequence(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException("read cancelled"))
+            .ReturnsAsync([]);
+        viewModel.StartAutoRefresh();
+        await _clock.Timers.ReachedAsync(1);
+        _clock.Advance(Interval);
+        await _clock.Timers.ReachedAsync(2);
+        viewModel.ErrorMessage.Should().Contain("read cancelled");
+
+        await viewModel.CopyVersionCommand.ExecuteAsync(null);
+        var other = viewModel.ErrorMessage;
+        other.Should().NotContain("read cancelled");
+        _clock.Advance(Interval);
+        await _clock.Timers.ReachedAsync(3);
+
+        viewModel.ErrorMessage.Should().Be(other, "the loop takes back only its own message");
+        viewModel.StopAutoRefresh();
+    }
+
     private ServicesTabViewModel Create(IWindowsServiceManager? manager = null, int expectedCount = 2)
     {
         var feature = new Mock<IDockerFeatureService>();

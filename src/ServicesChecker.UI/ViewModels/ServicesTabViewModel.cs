@@ -196,6 +196,7 @@ public partial class ServicesTabViewModel : ViewModelBase
         {
             if (service.IsBusy) return;
 
+            var commandCount = service.CommandCount;
             ServiceStatus status;
             string? version = service.Version;
             string? error = null;
@@ -218,7 +219,7 @@ public partial class ServicesTabViewModel : ViewModelBase
             }
 
             // A start, stop or restart begun during the check shows its own status and checks again when done.
-            if (service.IsBusy) return;
+            if (service.IsBusy || service.CommandCount != commandCount) return;
 
             service.Status = status;
             service.Version = version;
@@ -461,6 +462,7 @@ public partial class ServicesTabViewModel : ViewModelBase
         try
         {
             service.IsBusy = true;
+            service.CommandCount++;
             service.Status = ServiceStatus.StartPending;
             await _windowsServiceManager.StartAsync(service.Name);
             await RefreshSingleServiceAsync(service);
@@ -484,6 +486,7 @@ public partial class ServicesTabViewModel : ViewModelBase
         try
         {
             service.IsBusy = true;
+            service.CommandCount++;
             service.Status = ServiceStatus.StopPending;
             await _windowsServiceManager.StopAsync(service.Name);
             await RefreshSingleServiceAsync(service);
@@ -507,6 +510,7 @@ public partial class ServicesTabViewModel : ViewModelBase
         try
         {
             service.IsBusy = true;
+            service.CommandCount++;
             service.Status = ServiceStatus.StopPending;
             await _windowsServiceManager.RestartAsync(service.Name);
             await RefreshSingleServiceAsync(service);
