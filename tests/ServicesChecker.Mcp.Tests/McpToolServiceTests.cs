@@ -107,7 +107,7 @@ public class McpToolServiceTests : IDisposable
 
         result.IsError.Should().BeFalse();
         var lines = result.Text.Split(Environment.NewLine);
-        lines.Should().OnlyContain(l => !l.Any(ConfigurationValidator.IsControlOrFormat) && !l.StartsWith("- forged"));
+        lines.Should().OnlyContain(l => !DisplayText.HasHiddenCharacters(l) && !l.StartsWith("- forged"));
         foreach (var value in new[] { "profile", "root", "service", "log", "nameless", "source", "version", "deployment", "from", "entry", "reason" })
             result.Text.Should().Contain($"{value} {Shown}");
         result.Text.Should().Contain(@"D:\logs\" + Shown);

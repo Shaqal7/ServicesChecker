@@ -242,6 +242,24 @@ public class ConfigurationParserTests
     }
 
     [Theory]
+    [InlineData("fileName", @"a\udb40\udc41.log")]
+    [InlineData("fileName", @"a\ud800.log")]
+    [InlineData("filePath", @"D:\\logs\\a\udb40\udc41.log")]
+    [InlineData("filePath", @"D:\\logs\\a\ud800.log")]
+    public void ParseProfile_LogFileWithInvisibleCodePointOrUnpairedSurrogate_IsRejectedAndTheRestIsRead(string property, string json)
+    {
+        var path = property == "filePath" ? json : @"D:\\logs\\a.log";
+        var name = property == "fileName" ? json : "a.log";
+        var profile = $$"""{ "logFiles": [ { "filePath": "{{path}}", "fileName": "{{name}}" }, { "filePath": "D:\\logs\\b.log" } ] }""";
+
+        var result = ConfigurationParser.ParseProfile(profile, "profile.json");
+
+        result.FailureReason.Should().BeNull();
+        result.Content!.LogFiles.Should().ContainSingle().Which.FilePath.Should().Be(@"D:\logs\b.log");
+        result.Problems.Should().ContainSingle();
+    }
+
+    [Theory]
     [InlineData(@"D:\Apps\AppB\logs\appB.log")]
     [InlineData(@"\\server\logs\app.log")]
     [InlineData(@"D:\logs\app..old.log")]

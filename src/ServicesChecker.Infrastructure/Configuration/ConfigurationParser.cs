@@ -172,12 +172,26 @@ public static class ConfigurationParser
         if (element.ValueKind == JsonValueKind.Object
             && TryGetProperty(element, keyProperty, out var key)
             && key.ValueKind == JsonValueKind.String
-            && !string.IsNullOrWhiteSpace(key.GetString()))
+            && ReadString(key) is { } name
+            && !string.IsNullOrWhiteSpace(name))
         {
-            return $"{section}[{index}] \"{key.GetString()}\"";
+            return $"{section}[{index}] \"{name}\"";
         }
 
         return $"{section}[{index}]";
+    }
+
+    /// <summary>The string value; null when it cannot be read as text (an escaped unpaired surrogate).</summary>
+    private static string? ReadString(JsonElement value)
+    {
+        try
+        {
+            return value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)

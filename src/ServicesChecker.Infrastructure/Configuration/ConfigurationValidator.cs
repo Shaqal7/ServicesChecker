@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
@@ -83,7 +82,7 @@ public static class ConfigurationValidator
     public static List<string> ValidateLogFile(LogFileInfo logFile)
     {
         var reasons = new List<string>();
-        if (logFile.FileName?.Any(IsControlOrFormat) == true)
+        if (DisplayText.HasHiddenCharacters(logFile.FileName ?? string.Empty))
             reasons.Add("fileName must not contain control or formatting characters");
 
         var path = logFile.FilePath;
@@ -94,15 +93,10 @@ public static class ConfigurationValidator
             reasons.Add("filePath must be an absolute path (local or UNC)");
         if (path.Split('\\', '/').Any(s => s is "." or ".."))
             reasons.Add("filePath must not contain '.' or '..' segments");
-        if (path.Any(IsControlOrFormat))
+        if (DisplayText.HasHiddenCharacters(path))
             reasons.Add("filePath must not contain control or formatting characters");
         return reasons;
     }
-
-    /// <summary>Characters that are invisible or change how the text around them is displayed.</summary>
-    public static bool IsControlOrFormat(char c) =>
-        char.IsControl(c) || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format
-            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     /// <summary>Reasons a package target is invalid, phrased to follow the word "target".</summary>
     public static List<string> ValidateTarget(string? target)
