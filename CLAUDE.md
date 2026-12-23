@@ -59,7 +59,7 @@ Build settings live in `Directory.Build.props` (`net10.0`, `Nullable` and `Impli
 
 - CommunityToolkit.Mvvm source generators: `[ObservableProperty]` on private fields, `[RelayCommand]` on methods.
 - `MainWindowViewModel` and the tab view models derive from `ViewModelBase` (`IsBusy`, `ErrorMessage`, `SetError`, `ClearError`, `DismissErrorCommand`); item view models derive from `ObservableObject`.
-- The Services, Configuration and Statistics tabs refresh in loops started by their `StartAutoRefresh`, with the intervals hard-coded there; the `*RefreshIntervalSeconds` properties of `AppSettings` are not read. **Save settings** and **Refresh profile** on the Configuration tab raise `ConfigurationChanged`, which reloads the Services, Statistics and Packages tabs; selecting the Statistics or Packages tab refreshes it too.
+- The Services, Configuration and Statistics tabs refresh in loops started by their `StartAutoRefresh`, with the intervals hard-coded there. **Save settings** and **Refresh profile** on the Configuration tab raise `ConfigurationChanged`, which reloads the Services, Statistics and Packages tabs; selecting the Statistics or Packages tab refreshes it too.
 - `MainWindowViewModel` refers to tabs by position (`PackagesTabIndex`, and `2` for Statistics in `OnSelectedTabIndexChanged`): inserting a `TabItem` in `MainWindow.axaml` shifts them.
 - The theme (`ThemeMode` in `settings.json`) is applied in `MainWindowViewModel`: `System` becomes `ThemeVariant.Default`, which follows the Windows theme. The header button switches between Light and Dark only (from `System`, to the opposite of the theme shown) and saves the choice; `System` comes back only by editing `settings.json`.
 

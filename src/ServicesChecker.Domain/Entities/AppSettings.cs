@@ -8,8 +8,6 @@ namespace ServicesChecker.Domain.Entities;
 public class AppSettings
 {
     public ThemeMode Theme { get; set; } = ThemeMode.System;
-    public int ServiceRefreshIntervalSeconds { get; set; } = 5;
-    public int StatisticsRefreshIntervalSeconds { get; set; } = 30;
     public string? SelectedContainerId { get; set; }
 
     /// <summary>Absolute path of the team profile file (local or UNC); null = no profile.</summary>

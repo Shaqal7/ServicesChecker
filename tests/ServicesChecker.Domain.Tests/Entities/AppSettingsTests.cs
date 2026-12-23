@@ -14,8 +14,6 @@ public class AppSettingsTests
 
         // Assert
         settings.Theme.Should().Be(ThemeMode.System);
-        settings.ServiceRefreshIntervalSeconds.Should().Be(5);
-        settings.StatisticsRefreshIntervalSeconds.Should().Be(30);
         settings.SelectedContainerId.Should().BeNull();
         settings.Window.Should().NotBeNull();
     }
@@ -44,21 +42,6 @@ public class AppSettingsTests
 
         // Assert
         settings.Theme.Should().Be(theme);
-    }
-
-    [Fact]
-    public void AppSettings_CustomRefreshIntervals_ShouldStoreCorrectly()
-    {
-        // Arrange & Act
-        var settings = new AppSettings
-        {
-            ServiceRefreshIntervalSeconds = 10,
-            StatisticsRefreshIntervalSeconds = 60
-        };
-
-        // Assert
-        settings.ServiceRefreshIntervalSeconds.Should().Be(10);
-        settings.StatisticsRefreshIntervalSeconds.Should().Be(60);
     }
 
     [Fact]
@@ -146,16 +129,12 @@ public class AppSettingsTests
         var settings = new AppSettings
         {
             Theme = ThemeMode.Dark,
-            ServiceRefreshIntervalSeconds = 15,
-            StatisticsRefreshIntervalSeconds = 45,
             SelectedContainerId = "mycontainer",
             Window = windowState
         };
 
         // Assert
         settings.Theme.Should().Be(ThemeMode.Dark);
-        settings.ServiceRefreshIntervalSeconds.Should().Be(15);
-        settings.StatisticsRefreshIntervalSeconds.Should().Be(45);
         settings.SelectedContainerId.Should().Be("mycontainer");
         settings.Window.Should().NotBeNull();
         settings.Window.IsMaximized.Should().BeTrue();

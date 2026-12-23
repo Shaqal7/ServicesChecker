@@ -56,8 +56,6 @@ public class JsonSettingsRepositoryTests : IDisposable
         // Assert
         settings.Should().NotBeNull();
         settings.Theme.Should().Be(ThemeMode.System);
-        settings.ServiceRefreshIntervalSeconds.Should().Be(5);
-        settings.StatisticsRefreshIntervalSeconds.Should().Be(30);
     }
 
     [Fact]
@@ -67,8 +65,6 @@ public class JsonSettingsRepositoryTests : IDisposable
         var settings = new AppSettings
         {
             Theme = ThemeMode.Dark,
-            ServiceRefreshIntervalSeconds = 10,
-            StatisticsRefreshIntervalSeconds = 60,
             SelectedContainerId = "container123"
         };
 
@@ -78,8 +74,6 @@ public class JsonSettingsRepositoryTests : IDisposable
         // Assert
         var savedSettings = await _repository.GetAsync();
         savedSettings.Theme.Should().Be(ThemeMode.Dark);
-        savedSettings.ServiceRefreshIntervalSeconds.Should().Be(10);
-        savedSettings.StatisticsRefreshIntervalSeconds.Should().Be(60);
         savedSettings.SelectedContainerId.Should().Be("container123");
     }
 
@@ -99,8 +93,6 @@ public class JsonSettingsRepositoryTests : IDisposable
         var settings = new AppSettings
         {
             Theme = ThemeMode.Light,
-            ServiceRefreshIntervalSeconds = 15,
-            StatisticsRefreshIntervalSeconds = 45,
             SelectedContainerId = "mycontainer",
             Window = windowState
         };
@@ -111,8 +103,6 @@ public class JsonSettingsRepositoryTests : IDisposable
 
         // Assert
         retrieved.Theme.Should().Be(ThemeMode.Light);
-        retrieved.ServiceRefreshIntervalSeconds.Should().Be(15);
-        retrieved.StatisticsRefreshIntervalSeconds.Should().Be(45);
         retrieved.SelectedContainerId.Should().Be("mycontainer");
         retrieved.Window.Should().NotBeNull();
         retrieved.Window.Left.Should().Be(100);
@@ -132,7 +122,7 @@ public class JsonSettingsRepositoryTests : IDisposable
         var newSettings = new AppSettings
         {
             Theme = ThemeMode.Light,
-            ServiceRefreshIntervalSeconds = 20
+            SelectedContainerId = "second"
         };
 
         // Act
@@ -141,7 +131,7 @@ public class JsonSettingsRepositoryTests : IDisposable
 
         // Assert
         retrieved.Theme.Should().Be(ThemeMode.Light);
-        retrieved.ServiceRefreshIntervalSeconds.Should().Be(20);
+        retrieved.SelectedContainerId.Should().Be("second");
     }
 
     [Theory]
@@ -183,7 +173,6 @@ public class JsonSettingsRepositoryTests : IDisposable
         var settings = await _repository.GetAsync();
 
         settings.Theme.Should().Be(ThemeMode.Dark);
-        settings.ServiceRefreshIntervalSeconds.Should().Be(9);
         settings.SelectedContainerId.Should().Be("abc");
         settings.ProfilePath.Should().BeNull();
         settings.PackagesRoot.Should().BeNull();
