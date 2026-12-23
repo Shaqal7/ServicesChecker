@@ -4,6 +4,7 @@ using Moq;
 using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.UI.Tests.TestDoubles;
 using ServicesChecker.UI.ViewModels;
 
 namespace ServicesChecker.UI.Tests.ViewModels;
@@ -12,11 +13,18 @@ public class ConfigurationTabViewModelTests
 {
     private readonly Mock<ILogFileRepository> _mockLogFileRepository;
     private readonly Mock<IFileSystemService> _mockFileSystemService;
+    private readonly Mock<ISettingsRepository> _mockSettingsRepository;
+    private readonly Mock<IEnvironmentVariables> _mockEnvironment;
+    private readonly FakeMergedConfiguration _mergedConfiguration;
 
     public ConfigurationTabViewModelTests()
     {
         _mockLogFileRepository = new Mock<ILogFileRepository>();
         _mockFileSystemService = new Mock<IFileSystemService>();
+        _mockSettingsRepository = new Mock<ISettingsRepository>();
+        _mockSettingsRepository.Setup(x => x.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        _mockEnvironment = new Mock<IEnvironmentVariables>();
+        _mergedConfiguration = new FakeMergedConfiguration(logFiles: _mockLogFileRepository.Object);
 
         // Setup default returns
         _mockLogFileRepository.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -425,7 +433,8 @@ public class ConfigurationTabViewModelTests
         viewModel.LogFiles.Should().HaveCount(3);
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         _mockFileSystemService.Verify(x => x.DeleteFileAsync(
@@ -445,7 +454,8 @@ public class ConfigurationTabViewModelTests
         viewModel.LogFiles.Should().BeEmpty();
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         _mockFileSystemService.Verify(x => x.DeleteFileAsync(
@@ -475,7 +485,8 @@ public class ConfigurationTabViewModelTests
             .Returns(Task.CompletedTask);
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         wasBusyDuringOperation.Should().BeTrue();
@@ -502,7 +513,8 @@ public class ConfigurationTabViewModelTests
         await Task.Delay(200); // Allow initialization
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         viewModel.ErrorMessage.Should().NotBeNullOrEmpty();
@@ -528,7 +540,8 @@ public class ConfigurationTabViewModelTests
         viewModel.ErrorMessage = "Previous error";
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         viewModel.ErrorMessage.Should().BeNull(); // Should be cleared on success
@@ -553,7 +566,8 @@ public class ConfigurationTabViewModelTests
         await Task.Delay(200); // Allow initialization
 
         // Act
-        await viewModel.DeleteAllFromDiskCommand.ExecuteAsync(null);
+        viewModel.DeleteAllFromDiskCommand.Execute(null);
+        await viewModel.ConfirmDeletionCommand.ExecuteAsync(null);
 
         // Assert
         _mockFileSystemService.Verify(x => x.DeleteFileAsync(
@@ -564,6 +578,9 @@ public class ConfigurationTabViewModelTests
     {
         return new ConfigurationTabViewModel(
             _mockLogFileRepository.Object,
-            _mockFileSystemService.Object);
+            _mockFileSystemService.Object,
+            _mergedConfiguration,
+            _mockSettingsRepository.Object,
+            _mockEnvironment.Object);
     }
 }

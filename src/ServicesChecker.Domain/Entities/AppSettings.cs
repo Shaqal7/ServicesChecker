@@ -11,6 +11,14 @@ public class AppSettings
     public int ServiceRefreshIntervalSeconds { get; set; } = 5;
     public int StatisticsRefreshIntervalSeconds { get; set; } = 30;
     public string? SelectedContainerId { get; set; }
+
+    /// <summary>Absolute path of the team profile file (local or UNC); null = no profile.</summary>
+    public string? ProfilePath { get; set; }
+
+    /// <summary>Absolute working folder for downloads; null = downloads and deployments are blocked.</summary>
+    public string? PackagesRoot { get; set; }
+
+    public DockerMode DockerMode { get; set; } = DockerMode.Auto;
     public WindowState Window { get; set; } = new();
 }
 

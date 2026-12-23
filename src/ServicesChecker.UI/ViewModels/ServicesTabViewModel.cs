@@ -1,10 +1,13 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
+using ServicesChecker.UI.Resources;
 
 namespace ServicesChecker.UI.ViewModels;
 
@@ -16,6 +19,8 @@ public partial class ServicesTabViewModel : ViewModelBase
     private readonly IDockerContainerManager _containerManager;
     private readonly ISettingsRepository _settingsRepository;
     private readonly IClipboardService _clipboardService;
+    private readonly IMergedConfigurationService _mergedConfiguration;
+    private readonly IDockerFeatureService _dockerFeature;
 
     private CancellationTokenSource? _refreshCts;
     private readonly List<ServiceItemViewModel> _allServices = [];
@@ -47,13 +52,23 @@ public partial class ServicesTabViewModel : ViewModelBase
     [ObservableProperty]
     private bool _newServiceConnectsToDb;
 
+    /// <summary>Whether Docker items (the container bar) are shown; follows the Docker mode setting.</summary>
+    [ObservableProperty]
+    private bool _isDockerVisible;
+
+    /// <summary>Why there is no container list (Docker not installed or not running); null when there is none to explain.</summary>
+    [ObservableProperty]
+    private string? _dockerMessage;
+
     public ServicesTabViewModel(
         IServiceRepository serviceRepository,
         IWindowsServiceManager windowsServiceManager,
         IRestEndpointChecker restEndpointChecker,
         IDockerContainerManager containerManager,
         ISettingsRepository settingsRepository,
-        IClipboardService clipboardService)
+        IClipboardService clipboardService,
+        IMergedConfigurationService mergedConfiguration,
+        IDockerFeatureService dockerFeature)
     {
         _serviceRepository = serviceRepository;
         _windowsServiceManager = windowsServiceManager;
@@ -61,6 +76,8 @@ public partial class ServicesTabViewModel : ViewModelBase
         _containerManager = containerManager;
         _settingsRepository = settingsRepository;
         _clipboardService = clipboardService;
+        _mergedConfiguration = mergedConfiguration;
+        _dockerFeature = dockerFeature;
 
         _ = InitializeAsync();
     }
@@ -101,9 +118,14 @@ public partial class ServicesTabViewModel : ViewModelBase
             IsBusy = true;
             ClearError();
 
-            var entities = await _serviceRepository.GetAllAsync();
+            var merged = await _mergedConfiguration.GetAsync();
             _allServices.Clear();
-            _allServices.AddRange(entities.Select(ServiceItemViewModel.FromEntity));
+            _allServices.AddRange(merged.Services.Select(i => ServiceItemViewModel.FromEntity(i.Item, i.Origin)));
+
+            var unreadable = merged.Problems.FirstOrDefault(p =>
+                p.File == ConfigurationFiles.Services && p.Entry == ConfigProblem.WholeFileEntry);
+            if (unreadable is not null)
+                SetError(string.Format(CultureInfo.CurrentCulture, Strings.ServicesFileUnreadable, unreadable.Reason));
 
             await RefreshStatusesAsync();
             ApplyFilter();
@@ -147,7 +169,7 @@ public partial class ServicesTabViewModel : ViewModelBase
         });
 
         await Task.WhenAll(tasks);
-        await SaveAllAsync();
+        await PersistStatusesAsync();
     }
 
     private async Task RefreshSingleServiceAsync(ServiceItemViewModel service)
@@ -174,10 +196,42 @@ public partial class ServicesTabViewModel : ViewModelBase
         service.LastChecked = DateTime.UtcNow;
     }
 
-    private async Task SaveAllAsync()
+    /// <summary>
+    /// Writes the last checked status of local services back to <c>services.json</c>. The file is updated entry
+    /// by entry from its own content: profile items never reach it, entries that did not pass validation are
+    /// kept, and an unreadable file is left untouched instead of being replaced by a partial list.
+    /// </summary>
+    private async Task PersistStatusesAsync()
     {
-        var entities = _allServices.Select(vm => vm.ToEntity()).ToList();
-        await _serviceRepository.SaveAllAsync(entities);
+        try
+        {
+            var local = _allServices.Where(s => !s.IsFromProfile).ToList();
+            if (local.Count == 0)
+                return;
+
+            var stored = (await _serviceRepository.GetAllAsync()).ToList();
+            var changed = false;
+            foreach (var entry in stored)
+            {
+                var current = local.FirstOrDefault(s => s.Name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase));
+                if (current is null)
+                    continue;
+
+                var update = current.ToEntity();
+                entry.Status = update.Status;
+                entry.Version = update.Version;
+                entry.ErrorMessage = update.ErrorMessage;
+                entry.LastChecked = update.LastChecked;
+                changed = true;
+            }
+
+            if (changed)
+                await _serviceRepository.SaveAllAsync(stored);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The statuses are only a cache for the next start; a broken file is reported when the list is loaded.
+        }
     }
 
     partial void OnFilterTextChanged(string value) => ApplyFilter();
@@ -206,15 +260,38 @@ public partial class ServicesTabViewModel : ViewModelBase
     {
         try
         {
+            var state = await _dockerFeature.GetStateAsync();
+            IsDockerVisible = state.IsVisible;
+            DockerMessage = null;
+
+            if (!state.IsVisible)
+            {
+                Containers = [];
+                SelectedContainer = null;
+                return;
+            }
+
+            if (state.Availability != DockerAvailability.Running)
+            {
+                Containers = [];
+                SelectedContainer = null;
+                DockerMessage = state.Availability == DockerAvailability.NotInstalled
+                    ? Strings.DockerNotInstalled
+                    : Strings.DockerNotRunning;
+                return;
+            }
+
             var containers = await _containerManager.GetContainersAsync();
             Containers = new ObservableCollection<ContainerInfo>(containers);
 
             var settings = await _settingsRepository.GetAsync();
             SelectedContainer = Containers.FirstOrDefault(c => c.Id == settings.SelectedContainerId);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Docker might not be running
+            Containers = [];
+            SelectedContainer = null;
+            DockerMessage = $"{Strings.DockerNotRunning} ({ex.Message})";
         }
     }
 
@@ -250,7 +327,15 @@ public partial class ServicesTabViewModel : ViewModelBase
             };
 
             await _serviceRepository.AddAsync(entity);
-            _allServices.Add(ServiceItemViewModel.FromEntity(entity));
+
+            // A local item with the name of a profile item replaces it (spec 4.5).
+            var replaced = _allServices.FirstOrDefault(s => s.IsFromProfile
+                && s.Name.Equals(entity.Name, StringComparison.OrdinalIgnoreCase));
+            if (replaced is not null)
+                _allServices.Remove(replaced);
+
+            _allServices.Add(ServiceItemViewModel.FromEntity(
+                entity, replaced is not null ? ItemOrigin.LocalOverride : ItemOrigin.Local));
 
             // Clear input fields
             NewServiceName = string.Empty;
@@ -274,7 +359,20 @@ public partial class ServicesTabViewModel : ViewModelBase
     {
         if (service == null) return;
 
+        if (service.IsFromProfile)
+        {
+            SetError(string.Format(CultureInfo.CurrentCulture, Strings.ProfileItemReadOnly, service.Name));
+            return;
+        }
+
         await _serviceRepository.RemoveAsync(service.Name);
+        if (service.Origin == ItemOrigin.LocalOverride)
+        {
+            // The profile item of the same name shows again.
+            await LoadServicesAsync();
+            return;
+        }
+
         _allServices.RemoveAll(s => s.Name == service.Name);
         ApplyFilter();
     }

@@ -4,7 +4,7 @@ Jedyny tracker projektu: każdy wiersz ma ID `SC-<n>`, a jego aktualizacja (star
 
 | ID | Temat | Status | Gałąź | Dokumenty | Uwagi |
 |---|---|---|---|---|---|
-| SC-1 | Pobieranie paczek, wdrożenia, profil konfiguracji, serwer MCP, Docker opcjonalny | plan gotowy, plan-review zamknięty (2026-12-17) | `feat/sc-1-funkcje-konfigurowalne` | spec `docs/superpowers/specs/2026-12-16-sc-1-funkcje-konfigurowalne-design.md`, plan `docs/superpowers/plans/2026-12-16-sc-1-funkcje-konfigurowalne.md`, plan-review `docs/superpowers/reviews/2026-12-17-sc-1-plan-review.md` | funkcje ogólne sterowane konfiguracją |
+| SC-1 | Pobieranie paczek, wdrożenia, profil konfiguracji, serwer MCP, Docker opcjonalny | scalone do `develop` (2026-12-23), czeka na odbiór i wydanie | `feat/sc-1-funkcje-konfigurowalne` | spec `docs/superpowers/specs/2026-12-16-sc-1-funkcje-konfigurowalne-design.md`, plan `docs/superpowers/plans/2026-12-16-sc-1-funkcje-konfigurowalne.md`, plan-review `docs/superpowers/reviews/2026-12-17-sc-1-plan-review.md`, bramka `docs/superpowers/reviews/2026-12-16-sc-1-funkcje-konfigurowalne-gate.md`, scenariusze `docs/superpowers/reviews/2026-12-22-SC-1-scenariusze.md` | funkcje ogólne sterowane konfiguracją |
 | SC-2 | Rejestr własnych skryptów uruchamianych z UI | pomysł | — | — | katalog skryptów, lista pod skrótem, uruchamianie z aplikacji |
 | SC-3 | Lokalizacja istniejących ekranów | pomysł | — | — | przeniesienie tekstów starych zakładek do zasobów `.resx` |
 | SC-4 | Edytor źródeł paczek i wdrożeń w UI | pomysł | — | — | w SC-1 edycja w `packages.json` i profilu |

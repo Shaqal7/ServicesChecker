@@ -1,4 +1,7 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.ServiceProcess;
 using Microsoft.Win32;
 using ServicesChecker.Application.Interfaces.Services;
@@ -135,6 +138,115 @@ public class WindowsServiceManager : IWindowsServiceManager
                 return true;
             }
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Opens the service with the rights to query, stop and start it, which is exactly what a deployment needs,
+    /// without changing it. <see cref="ServiceController"/> has no such check, so the service control manager is
+    /// asked directly.
+    /// </summary>
+    public Task<ServiceControlResult> CheckControlAsync(string serviceName, CancellationToken cancellationToken = default) =>
+        Task.Run(() =>
+        {
+            if (string.IsNullOrWhiteSpace(serviceName))
+                return new ServiceControlResult(ServiceControlOutcome.NotFound, "the service name is empty");
+
+            var manager = NativeMethods.OpenSCManager(null, null, NativeMethods.ScManagerConnect);
+            if (manager == IntPtr.Zero)
+                return FromWin32Error(Marshal.GetLastPInvokeError());
+            try
+            {
+                var service = NativeMethods.OpenService(
+                    manager, serviceName, NativeMethods.ServiceQueryStatus | NativeMethods.ServiceStart | NativeMethods.ServiceStop);
+                if (service == IntPtr.Zero)
+                    return FromWin32Error(Marshal.GetLastPInvokeError());
+                NativeMethods.CloseServiceHandle(service);
+                return ServiceControlResult.Success;
+            }
+            finally
+            {
+                NativeMethods.CloseServiceHandle(manager);
+            }
+        }, cancellationToken);
+
+    public Task<ServiceControlResult> TryStopAsync(string serviceName, TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        Task.Run(() => OperatingSystem.IsWindows() ? Control(serviceName, timeout, stop: true) : NotOnWindows, cancellationToken);
+
+    public Task<ServiceControlResult> TryStartAsync(string serviceName, TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        Task.Run(() => OperatingSystem.IsWindows() ? Control(serviceName, timeout, stop: false) : NotOnWindows, cancellationToken);
+
+    private static ServiceControlResult NotOnWindows { get; } =
+        new(ServiceControlOutcome.Failed, "Windows services are available only on Windows");
+
+    [SupportedOSPlatform("windows")]
+    private static ServiceControlResult Control(string serviceName, TimeSpan timeout, bool stop)
+    {
+        var wanted = stop ? ServiceControllerStatus.Stopped : ServiceControllerStatus.Running;
+        try
+        {
+            using var service = new ServiceController(serviceName);
+            var status = service.Status;
+            if (status == wanted)
+                return ServiceControlResult.Success;
+
+            // A stop or start already in progress is only waited for.
+            if (stop && status != ServiceControllerStatus.StopPending)
+                service.Stop();
+            else if (!stop && status != ServiceControllerStatus.StartPending)
+                service.Start();
+
+            service.WaitForStatus(wanted, timeout);
+            return ServiceControlResult.Success;
+        }
+        catch (System.ServiceProcess.TimeoutException)
+        {
+            return new ServiceControlResult(ServiceControlOutcome.Timeout,
+                $"the service did not reach {wanted} within {timeout.TotalSeconds:0.#} s");
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is Win32Exception win32)
+        {
+            return FromWin32Error(win32.NativeErrorCode, ex.Message);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or ArgumentException)
+        {
+            return new ServiceControlResult(ServiceControlOutcome.Failed, ex.Message);
+        }
+    }
+
+    private static ServiceControlResult FromWin32Error(int error, string? message = null)
+    {
+        var text = message ?? new Win32Exception(error).Message;
+        return error switch
+        {
+            NativeMethods.ErrorAccessDenied => new ServiceControlResult(ServiceControlOutcome.AccessDenied, text),
+            NativeMethods.ErrorServiceDoesNotExist or NativeMethods.ErrorInvalidName =>
+                new ServiceControlResult(ServiceControlOutcome.NotFound, text),
+            _ => new ServiceControlResult(ServiceControlOutcome.Failed, text)
+        };
+    }
+
+    private static class NativeMethods
+    {
+        public const uint ScManagerConnect = 0x0001;
+        public const uint ServiceQueryStatus = 0x0004;
+        public const uint ServiceStart = 0x0010;
+        public const uint ServiceStop = 0x0020;
+        public const int ErrorAccessDenied = 5;
+        public const int ErrorInvalidName = 123;
+        public const int ErrorServiceDoesNotExist = 1060;
+
+        [DllImport("advapi32.dll", EntryPoint = "OpenSCManagerW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        public static extern IntPtr OpenSCManager(string? machineName, string? databaseName, uint desiredAccess);
+
+        [DllImport("advapi32.dll", EntryPoint = "OpenServiceW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        public static extern IntPtr OpenService(IntPtr manager, string serviceName, uint desiredAccess);
+
+        [DllImport("advapi32.dll", SetLastError = true, ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool CloseServiceHandle(IntPtr handle);
     }
 
     private static ServiceStatus MapStatus(ServiceControllerStatus status)

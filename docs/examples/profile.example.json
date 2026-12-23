@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "services": [
+    { "name": "AppA Service", "type": "windowsService" },
+    { "name": "AppB Host", "type": "windowsService", "isConnectingToDb": true },
+    { "name": "AppB Worker", "type": "windowsService" },
+    { "name": "http://localhost:5000/live", "type": "restEndpoint" }
+  ],
+  "logFiles": [
+    { "filePath": "D:\\Apps\\AppB\\logs\\appB.log", "fileName": "appB.log" }
+  ],
+  "packageSources": [
+    {
+      "name": "App A",
+      "source": "\\\\server\\builds\\appA",
+      "pick": "newestFolder",
+      "inner": "AppA_*.zip",
+      "action": "extract",
+      "target": "AppA"
+    },
+    {
+      "name": "App B",
+      "source": "\\\\server\\builds\\appB",
+      "pick": "newestFile",
+      "pattern": "*.zip",
+      "orderBy": "modified",
+      "action": "extract",
+      "target": "AppB"
+    }
+  ],
+  "deployments": [
+    {
+      "name": "App B",
+      "from": "App B",
+      "installDir": "D:\\Apps\\AppB",
+      "stopServices": ["AppB Host", "AppB Worker"],
+      "stopTimeoutSeconds": 120,
+      "killOnStopTimeout": ["AppB.Worker.exe"],
+      "postDeploy": { "command": "D:\\Apps\\AppB\\AppB.Tool.exe", "args": "/upgrade", "timeoutSeconds": 600 },
+      "startTimeoutSeconds": 120,
+      "verifyEndpoints": ["http://localhost:5000/live"],
+      "verifyTimeoutSeconds": 120,
+      "keepBackups": 2
+    },
+    {
+      "name": "App A",
+      "from": "App A",
+      "installDir": "D:\\Apps\\AppA",
+      "stopServices": ["AppA Service"],
+      "excludeDirs": ["*"],
+      "excludeFiles": ["database.properties"],
+      "compareFiles": ["AppA.exe.config"]
+    }
+  ]
+}

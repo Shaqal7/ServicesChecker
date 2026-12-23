@@ -1,5 +1,6 @@
 using FluentAssertions;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Domain.Enums;
 using ServicesChecker.UI.ViewModels;
 
 namespace ServicesChecker.UI.Tests.ViewModels;
@@ -348,5 +349,15 @@ public class LogFileItemViewModelTests
         result.Should().Be("1.5 MB");
         result.Should().NotContain(".00");
         result.Should().NotContain(".50");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public void FromEntity_WithoutAFileName_ShowsTheFileNameOfThePath(string? fileName)
+    {
+        var entity = new LogFileInfo { FilePath = @"D:\Apps\AppA\app.log", FileName = fileName! };
+
+        LogFileItemViewModel.FromEntity(entity, ItemOrigin.Profile).FileName.Should().Be("app.log");
     }
 }

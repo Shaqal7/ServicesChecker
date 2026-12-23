@@ -2,6 +2,7 @@ using FluentAssertions;
 using Moq;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Domain.Enums;
 using ServicesChecker.UI.ViewModels;
 
 namespace ServicesChecker.UI.Tests.ViewModels;
@@ -9,10 +10,14 @@ namespace ServicesChecker.UI.Tests.ViewModels;
 public class StatisticsTabViewModelTests
 {
     private readonly Mock<IDockerStorageService> _mockDockerStorageService;
+    private readonly Mock<IDockerFeatureService> _mockDockerFeature;
 
     public StatisticsTabViewModelTests()
     {
         _mockDockerStorageService = new Mock<IDockerStorageService>();
+        _mockDockerFeature = new Mock<IDockerFeatureService>();
+        _mockDockerFeature.Setup(x => x.GetStateAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DockerFeatureState(DockerMode.Enabled, true, DockerAvailability.Running));
 
         // Setup default returns
         _mockDockerStorageService.Setup(x => x.GetStorageInfoAsync(It.IsAny<CancellationToken>()))
@@ -154,6 +159,6 @@ public class StatisticsTabViewModelTests
 
     private StatisticsTabViewModel CreateViewModel()
     {
-        return new StatisticsTabViewModel(_mockDockerStorageService.Object);
+        return new StatisticsTabViewModel(_mockDockerStorageService.Object, _mockDockerFeature.Object);
     }
 }

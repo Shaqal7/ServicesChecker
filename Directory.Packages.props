@@ -16,9 +16,14 @@
     <!-- MVVM -->
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
 
-    <!-- DI -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="9.0.1" />
+    <!-- DI and hosting (10.x: required by ModelContextProtocol 2.x) -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
+
+    <!-- MCP server: ServicesChecker.exe in MCP mode -->
+    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
 
     <!-- Infrastructure -->
     <PackageVersion Include="System.ServiceProcess.ServiceController" Version="9.0.1" />

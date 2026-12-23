@@ -1,3 +1,5 @@
+using Avalonia.Headless.XUnit;
+using Avalonia.Styling;
 using FluentAssertions;
 using Moq;
 using ServicesChecker.Application.Interfaces.Repositories;
@@ -25,14 +27,20 @@ public class MainWindowViewModelTests
             Mock.Of<IRestEndpointChecker>(),
             Mock.Of<IDockerContainerManager>(),
             Mock.Of<ISettingsRepository>(),
-            Mock.Of<IClipboardService>());
+            Mock.Of<IClipboardService>(),
+            Mock.Of<IMergedConfigurationService>(),
+            Mock.Of<IDockerFeatureService>());
 
         _mockConfigurationTab = new Mock<ConfigurationTabViewModel>(
             Mock.Of<ILogFileRepository>(),
-            Mock.Of<IFileSystemService>());
+            Mock.Of<IFileSystemService>(),
+            Mock.Of<IMergedConfigurationService>(),
+            Mock.Of<ISettingsRepository>(),
+            Mock.Of<IEnvironmentVariables>());
 
         _mockStatisticsTab = new Mock<StatisticsTabViewModel>(
-            Mock.Of<IDockerStorageService>());
+            Mock.Of<IDockerStorageService>(),
+            Mock.Of<IDockerFeatureService>());
 
         _mockSettingsRepository = new Mock<ISettingsRepository>();
         _mockSettingsRepository.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
@@ -155,6 +163,33 @@ public class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task DownloadAndApplyUpdateCommand_WhenBlockedByOtherProcesses_ShowsMessageWithPids()
+    {
+        // Arrange
+        var update = new UpdateInfo { TagName = "v2026.02.06-abc1234", IsNewerThanCurrent = true };
+        _mockUpdateService.Setup(x => x.CheckForUpdateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(update);
+        _mockUpdateService.Setup(x => x.DownloadUpdateAsync(update, It.IsAny<IProgress<double>?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("staging");
+        _mockUpdateService.Setup(x => x.ApplyUpdateAndRestart("staging"))
+            .Returns(UpdateApplyResult.BlockedBy([4321, 1234]));
+        var viewModel = CreateViewModel();
+        await Task.Delay(300); // Allow startup check to complete
+
+        // Act
+        await viewModel.DownloadAndApplyUpdateCommand.ExecuteAsync(null);
+
+        // Assert
+        viewModel.UpdateStatusMessage.Should().Contain("1234").And.Contain("4321");
+        viewModel.UpdateBlockedMessage.Should().Be(viewModel.UpdateStatusMessage, "the window shows it, not only a tooltip");
+
+        // The periodic check announces the version again; the reason stays on screen.
+        await viewModel.CheckForUpdateCommand.ExecuteAsync(null);
+        viewModel.UpdateBlockedMessage.Should().Contain("1234");
+        viewModel.IsDownloadingUpdate.Should().BeFalse();
+        viewModel.IsUpdateAvailable.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task CheckForUpdateCommand_WhenNoUpdate_IsUpdateAvailableRemainsFalse()
     {
         // Arrange
@@ -220,12 +255,28 @@ public class MainWindowViewModelTests
         _mockStatisticsTab.Verify(x => x.StopAutoRefresh(), Times.Once);
     }
 
+    // Dark is also the initial value of the property, so assigning the loaded value raises no change.
+    [AvaloniaFact]
+    public void SavedDarkTheme_IsAppliedAtStartup()
+    {
+        var application = Avalonia.Application.Current!;
+        application.RequestedThemeVariant = ThemeVariant.Light;
+        _mockSettingsRepository.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings { Theme = ThemeMode.Dark });
+
+        CreateViewModel();
+
+        application.RequestedThemeVariant.Should().Be(ThemeVariant.Dark);
+    }
+
     private MainWindowViewModel CreateViewModel()
     {
         return new MainWindowViewModel(
             _mockServicesTab.Object,
             _mockConfigurationTab.Object,
             _mockStatisticsTab.Object,
+            new PackagesTabViewModel(
+                Mock.Of<IMergedConfigurationService>(), Mock.Of<IPackageFetchService>(), Mock.Of<IDeploymentService>()),
             _mockSettingsRepository.Object,
             _mockUpdateService.Object);
     }

@@ -13,5 +13,9 @@ public interface IUpdateService
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default);
 
-    void ApplyUpdateAndRestart(string stagingPath);
+    /// <summary>
+    /// Starts the update script and ends the process, or returns a blocked result without changing anything
+    /// when other processes of the same executable are running.
+    /// </summary>
+    UpdateApplyResult ApplyUpdateAndRestart(string stagingPath);
 }

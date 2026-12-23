@@ -2,6 +2,7 @@ using System.Text.Json;
 using ServicesChecker.Application.Interfaces.Repositories;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Infrastructure.Configuration;
 
 namespace ServicesChecker.Infrastructure.Persistence;
 
@@ -15,7 +16,7 @@ public class JsonLogFileRepository : ILogFileRepository
     public JsonLogFileRepository(IFileSystemService fileSystem)
     {
         _fileSystem = fileSystem;
-        _filePath = Path.Combine(_fileSystem.GetAppDirectory(), "logfiles.json");
+        _filePath = Path.Combine(_fileSystem.GetAppDirectory(), ConfigurationFiles.LogFiles);
         _jsonOptions = new JsonSerializerOptions
         {
             WriteIndented = true,

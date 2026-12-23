@@ -14,7 +14,7 @@ public class DockerContainerManagerTests
 
     public DockerContainerManagerTests()
     {
-        _manager = new DockerContainerManager();
+        _manager = new DockerContainerManager(new DockerCommandRunner());
     }
 
     [Fact(Skip = "Requires Docker installed and running")]

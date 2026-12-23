@@ -1,0 +1,366 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ServicesChecker.UI.ViewModels"
+             xmlns:res="using:ServicesChecker.UI.Resources"
+             x:Class="ServicesChecker.UI.Views.PackagesTabView"
+             x:DataType="vm:PackagesTabViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.name">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.secondary">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.detail">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.warning">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.error">
+            <Setter Property="Foreground" Value="#EF4444"/>
+        </Style>
+        <Style Selector="TextBlock.success">
+            <Setter Property="Foreground" Value="#10B981"/>
+        </Style>
+        <Style Selector="SelectableTextBlock.output">
+            <Setter Property="FontFamily" Value="Consolas, Courier New, monospace"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Grid RowDefinitions="Auto,*,Auto">
+            <!-- Error Message -->
+            <Border Grid.Row="0"
+                    Background="#FFEFEF"
+                    BorderBrush="#EF4444"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12"
+                    Margin="0,0,0,12"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Foreground="#DC2626"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                    <Button Grid.Column="1"
+                            Command="{Binding DismissErrorCommand}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="4">
+                        <PathIcon Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
+                                  Width="12" Height="12"
+                                  Foreground="#DC2626"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="1">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{x:Static res:Strings.PackagesRootMissing}"
+                               Classes="detail warning"
+                               IsVisible="{Binding IsPackagesRootMissing}"/>
+
+                    <StackPanel Spacing="4" IsVisible="{Binding ConfigurationProblems.Count}">
+                        <TextBlock Text="{x:Static res:Strings.ConfigProblemsHeader}" Classes="name warning"/>
+                        <ItemsControl ItemsSource="{Binding ConfigurationProblems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{Binding}" Classes="detail"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <TextBlock Text="{x:Static res:Strings.PackagesEmpty}"
+                               Classes="detail"
+                               Margin="0,24"
+                               TextAlignment="Center"
+                               IsVisible="{Binding IsEmpty}"/>
+
+                    <!-- Sources -->
+                    <WrapPanel Orientation="Horizontal">
+                        <TextBlock Text="{x:Static res:Strings.PackagesSourcesHeader}"
+                                   Classes="section"
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding Sources.Count}"
+                                   Margin="0,0,16,0"/>
+                        <Button Content="{x:Static res:Strings.PackagesFetchAll}"
+                                Command="{Binding FetchAllCommand}"
+                                IsVisible="{Binding Sources.Count}"
+                                Margin="0,0,8,0"/>
+                        <Button Content="{x:Static res:Strings.PackagesCancel}"
+                                Command="{Binding CancelFetchAllCommand}"
+                                IsVisible="{Binding IsFetchingAll}"
+                                Margin="0,0,8,0"/>
+                        <CheckBox Content="{x:Static res:Strings.PackagesForce}"
+                                  IsChecked="{Binding ForceFetch}"
+                                  IsVisible="{Binding Sources.Count}"
+                                  Margin="0,0,8,0"/>
+                        <Button Content="{x:Static res:Strings.PackagesRefresh}"
+                                Command="{Binding RefreshCommand}"/>
+                    </WrapPanel>
+
+                    <ItemsControl ItemsSource="{Binding Sources}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PackageSourceItemViewModel">
+                                <Border Classes="card">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding Name}" Classes="name"/>
+                                                <TextBlock Text="{Binding OriginText}" Classes="secondary"/>
+                                            </StackPanel>
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Text="{x:Static res:Strings.PackagesSourceLabel}" Classes="secondary" Margin="0,0,4,0"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Location}" Classes="detail"/>
+                                            </Grid>
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="{x:Static res:Strings.PackagesFetchedLabel}" Classes="secondary"/>
+                                                <TextBlock Text="{Binding FetchedVersion}" Classes="detail"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding StatusText}" Classes="detail"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1"
+                                                    Orientation="Horizontal"
+                                                    Spacing="8"
+                                                    VerticalAlignment="Center">
+                                            <Button Content="{x:Static res:Strings.PackagesFetch}"
+                                                    Command="{Binding FetchCommand}"/>
+                                            <Button Content="{x:Static res:Strings.PackagesCancel}"
+                                                    Command="{Binding CancelCommand}"
+                                                    IsVisible="{Binding IsBusy}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Deployments -->
+                    <TextBlock Text="{x:Static res:Strings.PackagesDeploymentsHeader}"
+                               Classes="section"
+                               IsVisible="{Binding Deployments.Count}"/>
+
+                    <ItemsControl ItemsSource="{Binding Deployments}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DeploymentItemViewModel">
+                                <Border Classes="card">
+                                    <StackPanel Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding Name}" Classes="name"/>
+                                            <TextBlock Text="{Binding OriginText}" Classes="secondary"/>
+                                            <TextBlock Text="{x:Static res:Strings.PackagesNewer}"
+                                                       Classes="detail success"
+                                                       IsVisible="{Binding IsNewerFetched}"/>
+                                        </StackPanel>
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <TextBlock Text="{x:Static res:Strings.PackagesInstallDirLabel}" Classes="secondary" Margin="0,0,4,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding InstallDir}" Classes="detail"/>
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Text="{x:Static res:Strings.PackagesDeployedLabel}" Classes="secondary"/>
+                                            <TextBlock Text="{Binding DeployedVersion}" Classes="detail" Margin="0,0,12,0"/>
+                                            <TextBlock Text="{x:Static res:Strings.PackagesFetchedLabel}" Classes="secondary"/>
+                                            <TextBlock Text="{Binding FetchedVersion}" Classes="detail"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{x:Static res:Strings.PackagesNeedsRollback}"
+                                                   Classes="detail warning"
+                                                   IsVisible="{Binding NeedsRollback}"/>
+                                        <TextBlock Text="{Binding StatusText}"
+                                                   Classes="detail"
+                                                   IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                        <WrapPanel Orientation="Horizontal">
+                                            <Button Content="{x:Static res:Strings.PackagesUpdate}"
+                                                    Command="{Binding UpdateCommand}"
+                                                    Margin="0,0,8,0"/>
+                                            <Button Content="{x:Static res:Strings.PackagesDeploy}"
+                                                    Command="{Binding DeployCommand}"
+                                                    Margin="0,0,8,0"/>
+                                            <Button Content="{x:Static res:Strings.PackagesRollback}"
+                                                    Command="{Binding RollbackCommand}"
+                                                    Margin="0,0,8,0"/>
+                                            <CheckBox Content="{x:Static res:Strings.PackagesForce}"
+                                                      IsChecked="{Binding Force}"
+                                                      IsEnabled="{Binding CanAct}"
+                                                      Margin="0,0,8,0"/>
+                                            <Button Content="{x:Static res:Strings.PackagesCancel}"
+                                                    Command="{Binding CancelCommand}"
+                                                    IsVisible="{Binding IsBusy}"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Report of the last operation -->
+            <Border Grid.Row="2"
+                    Classes="card"
+                    Margin="0,8,0,0"
+                    IsVisible="{Binding Reports.Count}">
+                <Grid RowDefinitions="Auto,Auto">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{x:Static res:Strings.PackagesReportHeader}"
+                                   Classes="section"
+                                   VerticalAlignment="Center"/>
+                        <Button Grid.Column="1"
+                                Content="{x:Static res:Strings.PackagesCloseReport}"
+                                Command="{Binding CloseReportsCommand}"/>
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" MaxHeight="200">
+                        <ItemsControl ItemsSource="{Binding Reports}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ReportViewModel">
+                                    <StackPanel Spacing="2" Margin="0,8,0,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding Title}" Classes="name"/>
+                                            <TextBlock Text="{Binding StatusText}"
+                                                       Classes.success="{Binding IsSuccess}"
+                                                       Classes.warning="{Binding IsWarning}"
+                                                       Classes.error="{Binding IsFailed}"/>
+                                        </StackPanel>
+
+                                        <TextBlock Text="{x:Static res:Strings.ReportErrorsHeader}"
+                                                   Classes="secondary"
+                                                   IsVisible="{Binding HasErrors}"/>
+                                        <ItemsControl ItemsSource="{Binding Errors}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{Binding}" Classes="detail error"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="{x:Static res:Strings.ReportWarningsHeader}"
+                                                   Classes="secondary"
+                                                   IsVisible="{Binding HasWarnings}"/>
+                                        <ItemsControl ItemsSource="{Binding Warnings}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{Binding}" Classes="detail warning"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="{x:Static res:Strings.ReportOutputHeader}"
+                                                   Classes="secondary"
+                                                   IsVisible="{Binding HasCommandOutput}"/>
+                                        <SelectableTextBlock Text="{Binding CommandOutput}"
+                                                             Classes="output"
+                                                             TextWrapping="Wrap"
+                                                             IsVisible="{Binding HasCommandOutput}"/>
+
+                                        <TextBlock Text="{x:Static res:Strings.ReportDifferencesHeader}"
+                                                   Classes="secondary"
+                                                   IsVisible="{Binding HasDifferences}"/>
+                                        <ItemsControl ItemsSource="{Binding Differences}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:FileDifferenceViewModel">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding Header}" Classes="detail"/>
+                                                        <SelectableTextBlock Text="{Binding Text}"
+                                                                             Classes="output"
+                                                                             TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="{x:Static res:Strings.ReportStepsHeader}"
+                                                   Classes="secondary"
+                                                   IsVisible="{Binding HasSteps}"/>
+                                        <ItemsControl ItemsSource="{Binding Steps}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{Binding}" Classes="detail"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Confirmation before services are stopped; it covers the tab. -->
+        <Border Background="#80000000"
+                IsVisible="{Binding Confirmation, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Border Classes="card"
+                    MaxWidth="480"
+                    Margin="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer>
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding Confirmation.Title}" Classes="section" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Confirmation.InstallDirText}"
+                                       Classes="detail"
+                                       TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Confirmation.SourceText}"
+                                       Classes="detail"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding Confirmation.SourceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Text="{x:Static res:Strings.PackagesConfirmServices}"
+                                       Classes="detail"
+                                       IsVisible="{Binding Confirmation.HasServices, FallbackValue=False}"/>
+                            <TextBlock Text="{x:Static res:Strings.PackagesConfirmNoServices}"
+                                       Classes="detail"
+                                       IsVisible="{Binding !Confirmation.HasServices, FallbackValue=False}"/>
+                            <ItemsControl ItemsSource="{Binding Confirmation.Services}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{Binding}" Classes="name" Margin="12,0,0,0"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding Confirmation.KillText}"
+                                       Classes="detail"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding Confirmation.KillText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Text="{Binding Confirmation.CommandText}"
+                                       Classes="detail"
+                                       IsVisible="{Binding Confirmation.CommandText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Text="{x:Static res:Strings.PackagesConfirmForce}"
+                                       Classes="detail warning"
+                                       IsVisible="{Binding Confirmation.Force, FallbackValue=False}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="1"
+                                Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+                                Margin="0,8,0,0">
+                        <Button Content="{x:Static res:Strings.PackagesConfirm}"
+                                Command="{Binding ConfirmCommand}"
+                                Background="{StaticResource AccentBrush}"
+                                Foreground="White"/>
+                        <Button Content="{x:Static res:Strings.PackagesCancel}"
+                                Command="{Binding CancelConfirmationCommand}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>

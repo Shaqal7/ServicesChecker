@@ -3,6 +3,7 @@
              xmlns:vm="using:ServicesChecker.UI.ViewModels"
              xmlns:converters="using:ServicesChecker.UI.Converters"
              xmlns:controls="using:ServicesChecker.UI.Controls"
+             xmlns:res="using:ServicesChecker.UI.Resources"
              x:Class="ServicesChecker.UI.Views.ServicesTabView"
              x:DataType="vm:ServicesTabViewModel">
 
@@ -72,23 +73,32 @@
                             Command="{Binding LoadServicesCommand}"/>
                 </StackPanel>
 
-                <!-- Add Service Row -->
-                <StackPanel Grid.Row="1" Grid.ColumnSpan="2"
-                            Orientation="Horizontal"
-                            Spacing="12"
-                            Margin="0,12,0,0">
+                <!-- Add Service Row: the text box gives up width first, so the options stay visible in a narrow window. -->
+                <Grid Grid.Row="1" Grid.ColumnSpan="2"
+                      Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MaxWidth="300"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
                     <TextBox Text="{Binding NewServiceName}"
-                             Watermark="Service name or URL (e.g., www.example.com)..."
-                             Width="300"/>
-                    <CheckBox Content="REST Endpoint"
+                             Watermark="Service name or URL (e.g., www.example.com)..."/>
+                    <CheckBox Grid.Column="1"
+                              Margin="12,0,0,0"
+                              Content="REST Endpoint"
                               IsChecked="{Binding NewServiceIsRest}"/>
-                    <CheckBox Content="Connects to DB"
+                    <CheckBox Grid.Column="2"
+                              Margin="12,0,0,0"
+                              Content="Connects to DB"
                               IsChecked="{Binding NewServiceConnectsToDb}"/>
-                    <Button Content="Add Service"
+                    <Button Grid.Column="3"
+                            Margin="12,0,0,0"
+                            Content="Add Service"
                             Command="{Binding AddServiceCommand}"
                             Background="{StaticResource AccentBrush}"
                             Foreground="White"/>
-                </StackPanel>
+                </Grid>
             </Grid>
         </Border>
 
@@ -100,8 +110,14 @@
                 CornerRadius="8"
                 Padding="16"
                 Margin="0,0,0,16"
-                IsVisible="{Binding Containers.Count}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
+                IsVisible="{Binding IsDockerVisible}">
+            <StackPanel Spacing="8">
+            <TextBlock Text="{Binding DockerMessage}"
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource WarningBrush}"
+                       IsVisible="{Binding DockerMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <StackPanel Orientation="Horizontal" Spacing="12"
+                        IsVisible="{Binding Containers.Count}">
                 <TextBlock Text="Change container:"
                            VerticalAlignment="Center"
                            FontWeight="SemiBold"/>
@@ -129,6 +145,7 @@
                         Command="{Binding SwitchContainerCommand}"
                         IsEnabled="{Binding SelectedContainer, Converter={x:Static ObjectConverters.IsNotNull}}"/>
             </StackPanel>
+            </StackPanel>
         </Border>
 
         <!-- Services DataGrid -->
@@ -142,6 +159,13 @@
                   GridLinesVisibility="Horizontal"
                   IsReadOnly="True"
                   SelectionMode="Single">
+            <!-- In a narrow window the cells wrap their text instead of cutting it off. -->
+            <DataGrid.Styles>
+                <Style Selector="DataGridCell TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                </Style>
+            </DataGrid.Styles>
+
             <DataGrid.Columns>
                 <DataGridTemplateColumn Header="" Width="30">
                     <DataGridTemplateColumn.CellTemplate>
@@ -158,13 +182,17 @@
 
                 <DataGridTextColumn Header="Status"
                                     Binding="{Binding StatusText}"
-                                    Width="*"/>
+                                    Width="110"/>
 
                 <DataGridTextColumn Header="Version"
                                     Binding="{Binding Version}"
-                                    Width="*"/>
+                                    Width="100"/>
 
-                <DataGridTemplateColumn Header="DB" Width="70">
+                <DataGridTextColumn Header="{x:Static res:Strings.OriginColumnHeader}"
+                                    Binding="{Binding OriginText}"
+                                    Width="1.7*"/>
+
+                <DataGridTemplateColumn Header="DB" Width="60">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate DataType="vm:ServiceItemViewModel">
                             <CheckBox IsChecked="{Binding IsConnectingToDb}"
