@@ -142,7 +142,7 @@ Wzorce: `*` i `?`, porównanie bez rozróżniania wielkości liter, ścieżki z 
 
 ### 4.6 Stan (`deploy-state.json`)
 
-Na źródło: tożsamość ostatnio pobranej paczki i czas. Na wdrożenie: tożsamość ostatnio **udanie** wdrożonej paczki, czas, tożsamość paczki obecnej w instalacji z informacją, czy jej przebieg się udał (zapisywana z manifestem w 5.3 krok 8), manifest (lista ścieżek względnych plików wgranych przez ostatnią kopię), lista kopii zapasowych (każda: poprzednia tożsamość instalacji z informacją o sukcesie; status `oczekująca` od rejestracji do kroku 8 oraz po nieudanym cofnięciu, potem `pełna`). **Tożsamość paczki:** `newestFile` = nazwa pliku + rozmiar + czas modyfikacji; `newestFolder` = nazwa folderu + czas utworzenia + (z `inner`: nazwa i rozmiar pliku `inner`; bez `inner`: liczba plików i łączny rozmiar folderu); `wholeFolder` = brak tożsamości (zawsze traktowane jako nowe). Brak tożsamości po którejkolwiek stronie porównania = paczki różne (nigdy „aktualne” ani „już wdrożone”). Wyświetlana „wersja” = nazwa folderu albo pliku bez rozszerzenia. Uszkodzony albo brakujący plik stanu = stan pusty (bez pomijania wersji, bez sprzątania wg manifestu) i ostrzeżenie w dzienniku.
+Na źródło: tożsamość ostatnio pobranej paczki, czas i identyfikator pobrania (`FetchId`), nowy przy każdym pobraniu, które podmienia folder; potwierdzenie wdrożenia jest z nim związane, także dla `wholeFolder`. Na wdrożenie: tożsamość ostatnio **udanie** wdrożonej paczki, czas, tożsamość paczki obecnej w instalacji z informacją, czy jej przebieg się udał (zapisywana z manifestem w 5.3 krok 8), manifest (lista ścieżek względnych plików wgranych przez ostatnią kopię), lista kopii zapasowych (każda: poprzednia tożsamość instalacji z informacją o sukcesie; status `oczekująca` od rejestracji do kroku 8 oraz po nieudanym cofnięciu, potem `pełna`). **Tożsamość paczki:** `newestFile` = nazwa pliku + rozmiar + czas modyfikacji; `newestFolder` = nazwa folderu + czas utworzenia + (z `inner`: nazwa i rozmiar pliku `inner`; bez `inner`: liczba plików i łączny rozmiar folderu); `wholeFolder` = brak tożsamości (zawsze traktowane jako nowe). Brak tożsamości po którejkolwiek stronie porównania = paczki różne (nigdy „aktualne” ani „już wdrożone”). Wyświetlana „wersja” = nazwa folderu albo pliku bez rozszerzenia. Uszkodzony albo brakujący plik stanu = stan pusty (bez pomijania wersji, bez sprzątania wg manifestu) i ostrzeżenie w dzienniku.
 
 ## 5. Zachowanie
 
@@ -154,12 +154,12 @@ GUI wczytuje profil przy starcie i na przycisk „Odśwież profil”; proces MC
 2. Wybór elementu wg `pick`, `pattern`, `orderBy`, `inner`; brak kandydatów = błąd „brak pasujących elementów w <source>”.
 3. Tożsamość równa zapisanej i folder docelowy istnieje → wynik „aktualne”, bez kopiowania (chyba że `force`).
 4. Praca w `packagesRoot\_staging\<unikalny>`: `copy` (plik albo folder rekursywnie) albo `extract` (ZIP; wpisy wychodzące poza katalog docelowy odrzucają całe archiwum).
-5. Dopiero po pełnym sukcesie: stary `packagesRoot\<target>` zastąpiony nowym; zapis tożsamości w stanie.
+5. Dopiero po pełnym sukcesie: tożsamość i `FetchId` źródła wyczyszczone w stanie (nieudany zapis = błąd, nic nie zmienione), stary `packagesRoot\<target>` zastąpiony nowym, zapis nowej tożsamości i nowego `FetchId`. Nieudana podmiana przywraca poprzedni wpis stanu.
 6. Każdy błąd albo anulowanie: staging usunięty, stary wynik nietknięty, stan bez zmian. Niepowodzenie jednego źródła nie zatrzymuje pozostałych.
 
 ### 5.3 Wdrożenie
 1. Blokada wdrożenia i jego źródła (5.6). Walidacja: `installDir` istnieje; folder źródła `from` istnieje (inaczej „najpierw pobierz <from>”); wszystkie `stopServices` istnieją; `postDeploy.command` istnieje; najnowsza kopia zapasowa nie jest `oczekująca` (inaczej „niedokończone wdrożenie: przywróć”). Błąd = nic nie zmienione.
-2. Tożsamość źródła równa ostatnio udanie wdrożonej → „już wdrożone”, usługi nietknięte (chyba że `force`).
+2. Tożsamość źródła równa ostatnio udanie wdrożonej i instalacja nadal zawiera tę paczkę z udanego przebiegu → „już wdrożone”, usługi nietknięte (chyba że `force`).
 3. Lista plików = pliki folderu źródła minus `excludeDirs`, `excludeFiles`, `compareFiles`; pusta lista → błąd „brak plików do wdrożenia”, nic nie zmienione.
 4. Zatrzymanie usług w kolejności; przekroczony czas → zabicie procesów z `killOnStopTimeout` i dodatkowe 30 s; nadal działa albo brak listy → błąd: usługi zatrzymane w tym przebiegu zostają uruchomione z powrotem, pliki nietknięte. Brak uprawnień → błąd „wymagane uprawnienia administratora”, nic nie zmienione.
 5. Kopia zapasowa w `packagesRoot\_backups\<wdrożenie>\<czas>\` (segment `<wdrożenie>` to bezpieczna nazwa wyprowadzona z `name`): pliki, które zostaną nadpisane, lista plików dodanych (także porównywanych, których brak w instalacji), pliki do usunięcia wg manifestu, poprzednia tożsamość instalacji i manifest; rejestrowana w stanie jako `oczekująca` przed pierwszym zapisem do instalacji. Poprzedni przebieg tej samej paczki padł w kroku 9 → nowa kopia nie powstaje, przebieg używa najnowszej (nadal opisuje stan sprzed nieudanej próby). Błąd tworzenia kopii → częściowa kopia usunięta, start usług, błąd, instalacja nietknięta.
@@ -189,7 +189,7 @@ Każda operacja zwraca raport: status (`Success`, `NoChange`, `Warning`, `Failed
 
 | Narzędzie | Argumenty | Wynik |
 |---|---|---|
-| `get_status` | — | usługi i endpointy z połączonej listy ze stanem; źródła (pobrana wersja); wdrożenia (wdrożona i pobrana wersja, czy dostępna nowsza = pobrana ≠ udanie wdrożona, ze stanu, bez dostępu do udziału); stan profilu |
+| `get_status` | — | usługi i endpointy z połączonej listy ze stanem; źródła (pobrana wersja); wdrożenia (wdrożona i pobrana wersja, czy dostępna nowsza = pobrana ≠ wdrożona albo instalacja zawiera inną paczkę po nieudanym przebiegu; ze stanu, bez dostępu do udziału); pliki logów z połączonej listy z pochodzeniem (bez treści); stan profilu |
 | `start_service` / `stop_service` | `name` | stan usługi po operacji; tylko usługi Windows z połączonej listy; usługa z `stopServices` wdrożenia w trakcie operacji → „operacja w toku: <wdrożenie>” |
 | `fetch_packages` | `names?` (brak = wszystkie), `force?` | raport na źródło |
 | `deploy` | `name`, `force?` | raport (5.3) |
