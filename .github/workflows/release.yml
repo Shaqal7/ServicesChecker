@@ -80,6 +80,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
+          # Without it the new tag lands on the default branch (develop), not on the commit built here.
+          target_commitish: ${{ github.sha }}
           name: ServicesChecker ${{ steps.version.outputs.tag }}
           files: ServicesChecker-win-x64.zip
           generate_release_notes: true
