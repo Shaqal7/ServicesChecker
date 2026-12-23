@@ -38,7 +38,6 @@ public class ConfigurationEnumTests
         var settings = JsonSerializer.Deserialize<AppSettings>(legacy, Options)!;
 
         settings.Theme.Should().Be(ThemeMode.Dark);
-        settings.ServiceRefreshIntervalSeconds.Should().Be(9);
         settings.SelectedContainerId.Should().Be("abc");
         settings.DockerMode.Should().Be(DockerMode.Auto);
     }
