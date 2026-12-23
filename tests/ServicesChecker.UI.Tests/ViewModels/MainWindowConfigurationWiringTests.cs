@@ -45,7 +45,8 @@ public class MainWindowConfigurationWiringTests
         var packages = new PackagesTabHarness();
         var packagesTab = await packages.CreateAsync();
         var main = new MainWindowViewModel(
-            services, configuration, statistics, packagesTab, settingsRepository.Object, updates.Object);
+            services, configuration, statistics, packagesTab, settingsRepository.Object, updates.Object,
+            TimeProvider.System);
         main.Should().NotBeNull();
         await Wait.UntilAsync(() => services.IsDockerVisible && statistics.IsDockerSectionVisible && !services.IsBusy && !configuration.IsBusy);
 
@@ -114,6 +115,7 @@ public class MainWindowConfigurationWiringTests
             settings.Object, Mock.Of<IEnvironmentVariables>());
         var statistics = new Mock<StatisticsTabViewModel>(Mock.Of<IDockerStorageService>(), Mock.Of<IDockerFeatureService>());
         return new MainWindowViewModel(
-            services.Object, configuration.Object, statistics.Object, await packages.CreateAsync(), settings.Object, updates.Object);
+            services.Object, configuration.Object, statistics.Object, await packages.CreateAsync(), settings.Object, updates.Object,
+            TimeProvider.System);
     }
 }

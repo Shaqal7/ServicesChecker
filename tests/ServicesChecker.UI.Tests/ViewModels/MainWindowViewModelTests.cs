@@ -278,6 +278,7 @@ public class MainWindowViewModelTests
             new PackagesTabViewModel(
                 Mock.Of<IMergedConfigurationService>(), Mock.Of<IPackageFetchService>(), Mock.Of<IDeploymentService>()),
             _mockSettingsRepository.Object,
-            _mockUpdateService.Object);
+            _mockUpdateService.Object,
+            TimeProvider.System);
     }
 }

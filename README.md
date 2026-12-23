@@ -46,6 +46,7 @@ A modern Windows desktop application for monitoring and managing Windows service
 - **Dark/Light Mode** - Full theme support with automatic system detection
 - **Responsive Layout** - Adaptive interface for different screen sizes
 - **Tabbed Interface** - Organized tabs for Services, Configuration, and Statistics
+- **Self-Update** - Checks GitHub for a new release at start-up and every 4 hours
 
 ## 🏗️ Architecture
 

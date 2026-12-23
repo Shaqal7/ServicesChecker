@@ -138,7 +138,8 @@ public class MainWindowCloseTests
             settings.Object, Mock.Of<IEnvironmentVariables>());
         var statistics = new Mock<StatisticsTabViewModel>(Mock.Of<IDockerStorageService>(), Mock.Of<IDockerFeatureService>());
         var main = new MainWindowViewModel(
-            services.Object, configuration.Object, statistics.Object, await _packages.CreateAsync(), settings.Object, updates.Object);
+            services.Object, configuration.Object, statistics.Object, await _packages.CreateAsync(), settings.Object, updates.Object,
+            TimeProvider.System);
 
         // The headless test application lacks the resources of App.axaml that the window needs to load.
         Avalonia.Application.Current!.Resources["AccentBrush"] = Brushes.Blue;

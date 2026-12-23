@@ -17,9 +17,13 @@ public partial class MainWindowViewModel : ViewModelBase
     /// <summary>Position of the Packages tab in <c>MainWindow.axaml</c>.</summary>
     public const int PackagesTabIndex = 3;
 
+    // GitHub allows 60 unauthenticated requests per hour per IP address, and every computer behind that address
+    // shares them.
+    private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(4);
+
     private readonly ISettingsRepository _settingsRepository;
     private readonly IUpdateService _updateService;
-    private readonly PeriodicTimer _updateCheckTimer = new(TimeSpan.FromMinutes(1));
+    private readonly PeriodicTimer _updateCheckTimer;
 
     [ObservableProperty]
     private ServicesTabViewModel _servicesTab;
@@ -86,7 +90,8 @@ public partial class MainWindowViewModel : ViewModelBase
         StatisticsTabViewModel statisticsTab,
         PackagesTabViewModel packagesTab,
         ISettingsRepository settingsRepository,
-        IUpdateService updateService)
+        IUpdateService updateService,
+        TimeProvider timeProvider)
     {
         _servicesTab = servicesTab;
         _configurationTab = configurationTab;
@@ -94,6 +99,7 @@ public partial class MainWindowViewModel : ViewModelBase
         _packagesTab = packagesTab;
         _settingsRepository = settingsRepository;
         _updateService = updateService;
+        _updateCheckTimer = new PeriodicTimer(UpdateCheckInterval, timeProvider);
 
         _ = LoadSettingsAsync();
         _ = CheckForUpdateAsync();
@@ -284,7 +290,6 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             while (await _updateCheckTimer.WaitForNextTickAsync())
             {
-                // Check for updates every minute
                 await CheckForUpdateAsync();
             }
         }
