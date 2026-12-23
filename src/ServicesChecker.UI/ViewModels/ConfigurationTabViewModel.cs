@@ -18,6 +18,7 @@ public partial class ConfigurationTabViewModel : ViewModelBase
     private readonly IMergedConfigurationService _mergedConfiguration;
     private readonly ISettingsRepository _settingsRepository;
     private readonly IEnvironmentVariables _environment;
+    private readonly TimeProvider _timeProvider;
     private CancellationTokenSource? _refreshCts;
 
     [ObservableProperty]
@@ -78,8 +79,10 @@ public partial class ConfigurationTabViewModel : ViewModelBase
         IFileSystemService fileSystemService,
         IMergedConfigurationService mergedConfiguration,
         ISettingsRepository settingsRepository,
-        IEnvironmentVariables environment)
+        IEnvironmentVariables environment,
+        TimeProvider? timeProvider = null)
     {
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _logFileRepository = logFileRepository;
         _fileSystemService = fileSystemService;
         _mergedConfiguration = mergedConfiguration;
@@ -443,27 +446,33 @@ public partial class ConfigurationTabViewModel : ViewModelBase
         await LoadLogFilesAsync();
     }
 
+    /// <summary>The loop started by the last <see cref="StartAutoRefresh"/>.</summary>
+    internal Task AutoRefreshTask { get; private set; } = Task.CompletedTask;
+
     public virtual void StartAutoRefresh()
     {
+        // At most one loop is live: a second Start replaces the first.
         StopAutoRefresh();
         _refreshCts = new CancellationTokenSource();
 
-        _ = Task.Run(async () =>
+        // The loop keeps its own token: the field is cleared or replaced while a refresh is still running.
+        var token = _refreshCts.Token;
+        AutoRefreshTask = Task.Run(async () =>
         {
-            while (!_refreshCts.Token.IsCancellationRequested)
+            while (!token.IsCancellationRequested)
             {
                 await LoadLogFilesAsync();
+
                 try
                 {
-                    await Task.Delay(10000, _refreshCts.Token);
+                    await Task.Delay(TimeSpan.FromMilliseconds(10000), _timeProvider, token);
                 }
-                catch (TaskCanceledException)
+                catch (OperationCanceledException)
                 {
-                    // Expected when cancellation is requested
                     break;
                 }
             }
-        }, _refreshCts.Token);
+        });
     }
 
     public virtual void StopAutoRefresh()

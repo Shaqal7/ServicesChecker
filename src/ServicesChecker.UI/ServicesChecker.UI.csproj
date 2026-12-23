@@ -29,4 +29,8 @@
     <ProjectReference Include="..\ServicesChecker.Mcp\ServicesChecker.Mcp.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ServicesChecker.UI.Tests" />
+  </ItemGroup>
+
 </Project>
