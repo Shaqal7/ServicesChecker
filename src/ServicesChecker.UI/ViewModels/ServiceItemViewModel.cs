@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.UI.Resources;
 
 namespace ServicesChecker.UI.ViewModels;
 
@@ -34,6 +35,16 @@ public partial class ServiceItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFromProfile))]
+    [NotifyPropertyChangedFor(nameof(OriginText))]
+    private ItemOrigin _origin = ItemOrigin.Local;
+
+    /// <summary>True for an item defined only by the team profile (read-only).</summary>
+    public bool IsFromProfile => Origin == ItemOrigin.Profile;
+
+    public string OriginText => OriginTexts.For(Origin);
+
     public string StatusText => Status switch
     {
         ServiceStatus.Running => "Running",
@@ -62,7 +73,7 @@ public partial class ServiceItemViewModel : ObservableObject
 
     public bool IsWindowsService => Type == ServiceType.WindowsService;
 
-    public static ServiceItemViewModel FromEntity(ServiceInfo entity)
+    public static ServiceItemViewModel FromEntity(ServiceInfo entity, ItemOrigin origin = ItemOrigin.Local)
     {
         return new ServiceItemViewModel
         {
@@ -72,7 +83,8 @@ public partial class ServiceItemViewModel : ObservableObject
             Version = entity.Version,
             IsConnectingToDb = entity.IsConnectingToDb,
             ErrorMessage = entity.ErrorMessage,
-            LastChecked = entity.LastChecked
+            LastChecked = entity.LastChecked,
+            Origin = origin
         };
     }
 

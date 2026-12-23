@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ServicesChecker.Application.Interfaces.Services;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Infrastructure.Configuration;
 
 namespace ServicesChecker.Infrastructure.Services;
 
@@ -18,14 +19,7 @@ public class GitHubUpdateService : IUpdateService
 
     private const string ExpectedAssetName = "ServicesChecker-win-x64.zip";
     private const string StagingDirName = "_update_staging";
-
-    private static readonly HashSet<string> ProtectedFiles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "settings.json",
-        "services.json",
-        "logfiles.json",
-        "_update.log"
-    };
+    private const string ExecutableName = "ServicesChecker.exe";
 
     public GitHubUpdateService(HttpClient httpClient, IFileSystemService fileSystemService)
     {
@@ -137,67 +131,39 @@ public class GitHubUpdateService : IUpdateService
         return extractedDir;
     }
 
-    public void ApplyUpdateAndRestart(string stagingPath)
+    public UpdateApplyResult ApplyUpdateAndRestart(string stagingPath)
     {
         var appDir = _fileSystemService.GetAppDirectory().TrimEnd('\\');
         var currentPid = Environment.ProcessId;
         var stagingRoot = Path.Combine(appDir, StagingDirName);
         var scriptPath = Path.Combine(stagingRoot, "_update.cmd");
-        var logPath = Path.Combine(appDir, "_update.log");
-        var exePath = Path.Combine(appDir, "ServicesChecker.exe");
+        var logPath = Path.Combine(appDir, ConfigurationFiles.UpdateLog);
+        var exePath = Path.Combine(appDir, ExecutableName);
+
+        var blockingIds = UpdateProcessGuard.FindBlockingProcessIds(
+            exePath,
+            currentPid,
+            GetRunningProcesses(Path.GetFileNameWithoutExtension(ExecutableName)));
+        if (blockingIds.Count > 0)
+            return UpdateApplyResult.BlockedBy(blockingIds);
 
         // Trim trailing backslashes from paths to avoid escaping quotes in batch script
         stagingPath = stagingPath.TrimEnd('\\');
 
-        var protectedFilesExclusion = string.Join(" ",
-            ProtectedFiles.Select(f => $"\"{f}\""));
-
-        var script = $"""
-            @echo off
-            echo ===== ServicesChecker Update Script ===== > "{logPath}"
-            echo Script started at %date% %time% >> "{logPath}"
-            echo Staging path: {stagingPath} >> "{logPath}"
-            echo App directory: {appDir} >> "{logPath}"
-            echo Protected files: {protectedFilesExclusion} >> "{logPath}"
-            echo. >> "{logPath}"
-
-            echo Waiting for application to close (PID: {currentPid})... >> "{logPath}"
-            :wait
-            tasklist /FI "PID eq {currentPid}" 2>NUL | find /I "{currentPid}" >NUL
-            if %ERRORLEVEL%==0 (
-                timeout /t 1 /nobreak >NUL
-                goto wait
-            )
-            echo Application closed at %time%. >> "{logPath}"
-            echo. >> "{logPath}"
-
-            echo Listing files in staging directory: >> "{logPath}"
-            dir "{stagingPath}" >> "{logPath}"
-            echo. >> "{logPath}"
-
-            echo Starting robocopy... >> "{logPath}"
-            robocopy "{stagingPath}" "{appDir}" /E /XF {protectedFilesExclusion} >> "{logPath}" 2>&1
-            set ROBOCOPY_EXIT=%ERRORLEVEL%
-            echo Robocopy exit code: %ROBOCOPY_EXIT% >> "{logPath}"
-            echo Note: Exit codes 0-7 are success, 8+ indicate errors >> "{logPath}"
-            echo. >> "{logPath}"
-
-            echo Starting updated application... >> "{logPath}"
-            start "" "{exePath}"
-            echo Application started at %time%. >> "{logPath}"
-            echo. >> "{logPath}"
-
-            timeout /t 2 /nobreak >NUL
-
-            echo Cleaning up staging directory... >> "{logPath}"
-            rmdir /S /Q "{stagingRoot}" >> "{logPath}" 2>&1
-            echo Cleanup complete. >> "{logPath}"
-            echo. >> "{logPath}"
-            echo ===== Update completed at %time% ===== >> "{logPath}"
-            """;
-
+        var script = UpdateScriptBuilder.Build(appDir, stagingPath, stagingRoot, logPath, exePath, currentPid);
         File.WriteAllText(scriptPath, script);
 
+        StartScriptAndExit(scriptPath);
+        return UpdateApplyResult.Started;
+    }
+
+    /// <summary>Processes of the application executable; replaceable in tests.</summary>
+    protected virtual IReadOnlyList<RunningProcess> GetRunningProcesses(string processName) =>
+        RunningProcess.FindByName(processName);
+
+    /// <summary>Starts the update script and ends this process; replaceable in tests.</summary>
+    protected virtual void StartScriptAndExit(string scriptPath)
+    {
         Process.Start(new ProcessStartInfo
         {
             FileName = "cmd.exe",

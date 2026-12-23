@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - develop
+      - 'feat/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: '10.0.x'
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore ServicesChecker.sln
+
+      - name: Build solution
+        run: dotnet build ServicesChecker.sln --configuration Release --no-restore
+
+      - name: Run tests
+        run: dotnet test ServicesChecker.sln --configuration Release --no-build --verbosity normal

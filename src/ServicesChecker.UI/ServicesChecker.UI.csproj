@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ServicesChecker.Infrastructure\ServicesChecker.Infrastructure.csproj" />
+    <ProjectReference Include="..\ServicesChecker.Mcp\ServicesChecker.Mcp.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,5 @@
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Domain.Enums;
 
 namespace ServicesChecker.Application.Interfaces.Services;
 
@@ -7,6 +8,9 @@ namespace ServicesChecker.Application.Interfaces.Services;
 /// </summary>
 public interface IDockerContainerManager
 {
+    /// <summary>Checks the <c>docker</c> command and the daemon; starts no process when the command is missing.</summary>
+    Task<DockerAvailability> GetAvailabilityAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<ContainerInfo>> GetContainersAsync(CancellationToken cancellationToken = default);
     Task StartContainerAsync(string containerId, CancellationToken cancellationToken = default);
     Task StopContainerAsync(string containerId, CancellationToken cancellationToken = default);

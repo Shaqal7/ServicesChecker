@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- MCP server over stdio (ServicesChecker.exe in MCP mode). No Avalonia dependency: started before the UI. -->
+  <PropertyGroup>
+    <RootNamespace>ServicesChecker.Mcp</RootNamespace>
+    <AssemblyName>ServicesChecker.Mcp</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ServicesChecker.Mcp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ServicesChecker.Infrastructure\ServicesChecker.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The report texts (Operation_, Step_, Message_, Status_, Report* entries) come from the UI resources,
+         compiled into this assembly as well, so the MCP server and the UI share one English text per code. -->
+    <EmbeddedResource Include="..\ServicesChecker.UI\Resources\Strings.resx"
+                      Link="Resources\ReportStrings.resx"
+                      LogicalName="ServicesChecker.Mcp.Resources.ReportStrings.resources" />
+  </ItemGroup>
+
+</Project>

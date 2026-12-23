@@ -1,6 +1,9 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ServicesChecker.Domain.Entities;
+using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Configuration;
+using ServicesChecker.UI.Resources;
 
 namespace ServicesChecker.UI.ViewModels;
 
@@ -22,6 +25,16 @@ public partial class LogFileItemViewModel : ObservableObject
 
     [ObservableProperty]
     private DateTime? _lastModified;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFromProfile))]
+    [NotifyPropertyChangedFor(nameof(OriginText))]
+    private ItemOrigin _origin = ItemOrigin.Local;
+
+    /// <summary>True for an item defined only by the team profile (read-only).</summary>
+    public bool IsFromProfile => Origin == ItemOrigin.Profile;
+
+    public string OriginText => OriginTexts.For(Origin);
 
     public string FileSizeFormatted
     {
@@ -45,15 +58,16 @@ public partial class LogFileItemViewModel : ObservableObject
 
     public string StatusColor => Exists ? "#10B981" : "#EF4444";
 
-    public static LogFileItemViewModel FromEntity(LogFileInfo entity)
+    public static LogFileItemViewModel FromEntity(LogFileInfo entity, ItemOrigin origin = ItemOrigin.Local)
     {
         return new LogFileItemViewModel
         {
             FilePath = entity.FilePath,
-            FileName = entity.FileName,
+            FileName = DisplayText.LogFileName(entity.FileName, entity.FilePath),
             FileSizeBytes = entity.FileSizeBytes,
             Exists = entity.Exists,
-            LastModified = entity.LastModified
+            LastModified = entity.LastModified,
+            Origin = origin
         };
     }
 

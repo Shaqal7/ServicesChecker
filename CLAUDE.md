@@ -258,6 +258,25 @@ JSON files in application directory (portable mode):
 - `Light` (1) - Force light mode
 - `Dark` (2) - Force dark mode
 
+## Packages, Profile and MCP
+
+User-facing behaviour is described in [README.md](README.md#%EF%B8%8F-configuration).
+
+### Configuration files
+- `packages.json` (hand-edited, never written by the app), `profile-cache.json`, `deploy-state.json`, `logs/`, `locks/`, next to the executable.
+- `ConfigurationFiles` (Infrastructure/Configuration) is the single source of the file names; a file added there to `ProtectedFileNames` is excluded from the self-update.
+- Consumers read services, log files, sources and deployments through `IMergedConfigurationService` (profile + local), not through the repositories.
+- Examples in `docs/examples/` are checked by `ExampleFilesTests`.
+
+### Operations layer
+- `Infrastructure/Operations`: `PackageFetchService`, `DeploymentService`, `IOperationLock` (lock files), `IDeployStateStore` (the only access to `deploy-state.json`), `IOperationLog`.
+- Operations return an `OperationReport` with codes and arguments, never texts. Every code needs `Operation_`/`Step_`/`Message_` entries in the UI `Strings.resx`.
+- `tests/ServicesChecker.TestHelper` is the second process for cross-process tests.
+
+### MCP project
+- `src/ServicesChecker.Mcp`: `ServicesChecker.exe --mcp`, stdio, seven tools. It must not depend on Avalonia and only protocol messages may go to stdout.
+- It embeds the UI `Strings.resx` for report texts.
+
 ## Domain Entities Details
 
 ### ServiceInfo
@@ -296,6 +315,8 @@ src/
 │       └── ThemeMode.cs
 │
 ├── ServicesChecker.Application/
+│   ├── Formatting/
+│   │   └── OperationTextFormatter.cs  # Report texts shared by the UI and MCP
 │   └── Interfaces/
 │       ├── Services/
 │       │   ├── IWindowsServiceManager.cs

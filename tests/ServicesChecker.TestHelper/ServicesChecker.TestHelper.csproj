@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Second process for tests that need two ServicesChecker processes (locks, shared state, operation log). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ServicesChecker.TestHelper</RootNamespace>
+    <AssemblyName>ServicesChecker.TestHelper</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ServicesChecker.Infrastructure\ServicesChecker.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

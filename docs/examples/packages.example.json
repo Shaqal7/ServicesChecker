@@ -1,0 +1,29 @@
+{
+  "packageSources": [
+    {
+      "name": "App C",
+      "source": "D:\\Builds\\appC",
+      "pick": "newestFolder",
+      "orderBy": "name",
+      "action": "copy",
+      "target": "AppC"
+    },
+    {
+      "name": "App C config",
+      "source": "\\\\server\\config\\appC",
+      "pick": "wholeFolder",
+      "action": "copy",
+      "target": "AppC-config"
+    }
+  ],
+  "deployments": [
+    {
+      "name": "App C",
+      "from": "App C",
+      "installDir": "D:\\Apps\\AppC",
+      "excludeDirs": ["logs", "data"],
+      "excludeFiles": ["*.local.json"],
+      "compareFiles": ["appsettings.json"]
+    }
+  ]
+}

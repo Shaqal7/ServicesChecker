@@ -174,4 +174,36 @@ public class JsonSettingsRepositoryTests : IDisposable
         settings.Should().NotBeNull();
         settings.Theme.Should().Be(ThemeMode.System);
     }
+
+    [Fact]
+    public async Task GetAsync_SettingsFromBeforeSc1WithNumericTheme_LoadsWithDefaultsAndKeepsOldFields()
+    {
+        _fileStorage[_testFilePath] = "{\"theme\":2,\"serviceRefreshIntervalSeconds\":9,\"selectedContainerId\":\"abc\"}";
+
+        var settings = await _repository.GetAsync();
+
+        settings.Theme.Should().Be(ThemeMode.Dark);
+        settings.ServiceRefreshIntervalSeconds.Should().Be(9);
+        settings.SelectedContainerId.Should().Be("abc");
+        settings.ProfilePath.Should().BeNull();
+        settings.PackagesRoot.Should().BeNull();
+        settings.DockerMode.Should().Be(DockerMode.Auto);
+    }
+
+    [Fact]
+    public async Task SaveAsync_WritesNewFieldsAndTheyRoundTrip()
+    {
+        await _repository.SaveAsync(new AppSettings
+        {
+            ProfilePath = @"D:\profiles\team.json",
+            PackagesRoot = @"D:\Work",
+            DockerMode = DockerMode.Disabled
+        });
+
+        _fileStorage[_testFilePath].Should().Contain("\"dockerMode\": \"disabled\"");
+        var loaded = await _repository.GetAsync();
+        loaded.ProfilePath.Should().Be(@"D:\profiles\team.json");
+        loaded.PackagesRoot.Should().Be(@"D:\Work");
+        loaded.DockerMode.Should().Be(DockerMode.Disabled);
+    }
 }
