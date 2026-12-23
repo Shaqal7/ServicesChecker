@@ -20,6 +20,16 @@ jobs:
     runs-on: windows-latest
 
     steps:
+      # A manual run defaults to the default branch (develop); only main may publish a release.
+      - name: Require main branch
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        env:
+          RUN_REF: ${{ github.ref }}
+        run: |
+          echo "::error::Releases are published only from main; this run is on $env:RUN_REF."
+          exit 1
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
