@@ -1,12 +1,12 @@
 # SC-1: scenariusze S1–S40 (W3)
 
-Gałąź `feat/sc-1-funkcje-konfigurowalne`, zakres `c9eb06c..2a9bb30`. Testy z tej fali sprawdzają istniejący kod; kod produktu bez zmian.
+Gałąź `feat/sc-1-funkcje-konfigurowalne`, zakres `c9eb06c..2a9bb30`. Testy z tej fali sprawdzają istniejący kod; kod produktu bez zmian. Dwa znalezione GAP (S1, S32) zamknęła fala poprawek W3 (niżej, sekcja „GAP”).
 
 Skróty plików: `Dep` = `tests/ServicesChecker.Infrastructure.Tests/Operations/DeploymentServiceTests.cs`, `Fetch` = `.../Operations/PackageFetchServiceTests.cs`, `E2E` = `.../Infrastructure.Tests/Scenarios/ScenarioE2ETests.cs`, `UI` = `tests/ServicesChecker.UI.Tests/Scenarios/ScenarioUiTests.cs`, `Mcp` = `tests/ServicesChecker.Mcp.Tests/Integration/McpScenarioTests.cs`, `Exe` = `.../Integration/McpExecutableTests.cs`, `Tool` = `tests/ServicesChecker.Mcp.Tests/McpToolServiceTests.cs`.
 
 | # | kryterium | test (plik:nazwa) | nowy/istniejący | wynik |
 |---|---|---|---|---|
-| S1 | AC1 profil polem / zmienną | UI:S1_ProfileSetInTheField_AllFourListsAreMergedWithTheirOrigin; Mcp:S1_ProfileFromTheVariable_GetStatusMergesProfileAndLocalItemsWithOrigin | nowy | GUI PASS; `get_status` GAP (brak listy logów) |
+| S1 | AC1 profil polem / zmienną | UI:S1_ProfileSetInTheField_AllFourListsAreMergedWithTheirOrigin; Mcp:S1_ProfileFromTheVariable_GetStatusMergesProfileAndLocalItemsWithOrigin | nowy; regresja `get_status`: Tool:S1_GetStatus_ListsLogFilesWithPathAndOriginWithoutReadingThem | PASS (`get_status` od 896119c) |
 | S2 | AC1 pole i zmienna | Mcp:S2_FieldAndVariableBothSet_GetStatusUsesTheVariable; UI:S2_FieldAndVariableBothSet_TheVariableWinsAndTheScreenShowsIt | nowy | PASS |
 | S3 | AC1 profil niedostępny | Mcp:S3_ProfileBecomesUnreachable_TheCopyIsUsed_AndWithoutACopyOnlyTheLocalItems | nowy | PASS |
 | S4 | AC1 profil uszkodzony / nowszy | Mcp:S4_BrokenOrNewerProfile_IsTreatedAsUnavailableAndDoesNotOverwriteTheCopy (2 przypadki) | nowy | PASS |
@@ -37,7 +37,7 @@ Skróty plików: `Dep` = `tests/ServicesChecker.Infrastructure.Tests/Operations/
 | S29 | AC7 zła nazwa / brak konfiguracji / uprawnień | Exe:S28_S29_..., S29_WithoutAnyConfiguration_...; Tool:S29_StopService_WithoutRights_ReturnsToolErrorWithReason (atrapa) | istniejący | PASS |
 | S30 | AC8 stany zakładek | raport wizualny W3 (poza repo: `sesje/2026-12-16/SC-1/raporty/W3-visual.md`) | istniejący (wizualny) | PASS wg raportu; uwagi niżej |
 | S31 | AC9 tryby Dockera | UI:S31_DockerSwitchedOffOrMissing_HidesDockerAndStartsNoDockerCommand, S31_DockerDaemonNotRunning_ShowsAMessageInsteadOfAnEmptyList (zapis wywołań `docker`, bez prawdziwego Dockera) | nowy | PASS |
-| S32 | AC10 aktualizacja / działający `--mcp` | E2E:S32_UpdateScript_CopiesTheNewRelease_AndLeavesProtectedFilesLogsAndLocksUntouched (skrypt i `robocopy` naprawdę); Mcp:S32_UpdateWhileAnMcpServerRuns_IsBlockedWithItsProcessIdAndNoScriptIsWritten | nowy | PASS dla paczki bez `logs`; GAP dla paczki z `logs` |
+| S32 | AC10 aktualizacja / działający `--mcp` | E2E:S32_UpdateScript_CopiesTheNewRelease_AndLeavesProtectedFilesLogsAndLocksUntouched (skrypt i `robocopy` naprawdę); Mcp:S32_UpdateWhileAnMcpServerRuns_IsBlockedWithItsProcessIdAndNoScriptIsWritten | nowy; E2E:S32 obejmuje paczkę z `logs` i `locks`, do tego `UpdateProtectionTests.Script_ExcludesLogsAndLocksOfThePackage` | PASS (od 9e352bd) |
 | S33 | AC11 CI | brak testu; statycznie `.github/workflows/ci.yml` | — | CI: do sprawdzenia przez Tomka w Actions |
 | S34 | AC12 czystość | `org-grep.sh` (poza repo) i ten sam wzorzec na komunikatach commitów | — | PASS: diff 0 trafień, komunikaty 0 trafień |
 | S35 | AC3 wykluczenia | Dep:S35_Deploy_ManifestFileLaterExcludedOrCompared_IsUntouched, S35_..._NoFilesLeftAfterExclusions_..., S35_..._ExcludedFileStillInThePackage_... | istniejący | PASS |
@@ -49,8 +49,10 @@ Skróty plików: `Dep` = `tests/ServicesChecker.Infrastructure.Tests/Operations/
 
 ## GAP
 
-1. **S1 (`get_status`).** Oczekiwane wg tabeli planu: cztery listy z pochodzeniem w GUI i w `get_status`. Faktycznie `get_status` pokazuje usługi, źródła i wdrożenia; plików logów nie ma (`src/ServicesChecker.Mcp/Formatting/StatusText.cs:43-58`). Specyfikacja 5.8 (tabela narzędzi) też nie wymienia logów, więc to rozjazd AC1/planu ze specyfikacją, do rozstrzygnięcia. Testu czerwonego nie dodano.
-2. **S32 (`logs` w paczce release).** Oczekiwane wg spec 5.11: skrypt aktualizacji pomija katalog `logs`. Faktycznie `/XD` dostaje pełną ścieżkę katalogu docelowego (`src/ServicesChecker.Infrastructure/Services/UpdateScriptBuilder.cs:25-27`), a `robocopy` dopasowuje `/XD` do katalogów źródłowych, więc `logs` obecny w rozpakowanej paczce nadpisuje pliki użytkownika. Zaobserwowane w przebiegu z plikiem `logs\operations-20260101.log` w katalogu staging: „Newer ... extracted\logs\operations-20260101.log 100%”, zawartość lokalna zastąpiona. Obecne paczki release (`dotnet publish`) nie mają `logs`, więc dziś skutek nie występuje. `locks` wyłączony w ten sam sposób. Czerwony wariant nie jest zacommitowany.
+Brak otwartych. Zamknięte w fali poprawek W3:
+
+1. **S1 (`get_status`), zamknięty w 896119c.** `get_status` nie pokazywał plików logów. Teraz wypisuje nazwę, ścieżkę i pochodzenie każdego, bez treści. Testy: `McpToolServiceTests.S1_GetStatus_ListsLogFilesWithPathAndOriginWithoutReadingThem`, `McpScenarioTests.S1_ProfileFromTheVariable_GetStatusMergesProfileAndLocalItemsWithOrigin` — PASS. Specyfikacja 5.8 nadal nie wymienia logów.
+2. **S32 (`logs` w paczce release), zamknięty w 9e352bd.** `/XD` dostawał ścieżki katalogów instalacji, a `robocopy` dopasowuje je do źródła, więc `logs` z paczki nadpisywał pliki użytkownika. Teraz wykluczane są katalogi `logs` i `locks` w katalogu staging. Testy: `ScenarioE2ETests.S32_UpdateScript_CopiesTheNewRelease_AndLeavesProtectedFilesLogsAndLocksUntouched` (skrypt i `robocopy` naprawdę, paczka z `logs` i `locks`), `UpdateProtectionTests.Script_ExcludesLogsAndLocksOfThePackage` — PASS.
 
 ## Do sprawdzenia ręcznie
 
@@ -63,3 +65,4 @@ Skróty plików: `Dep` = `tests/ServicesChecker.Infrastructure.Tests/Operations/
 - `dotnet build ServicesChecker.sln`: 0 błędów, 26 ostrzeżeń.
 - `dotnet test ServicesChecker.sln`: Domain 73/73; Infrastructure 458 zaliczonych, 27 pominiętych (485); UI 402 zaliczone, 3 pominięte (405); Mcp 136/136; 0 niepowodzeń.
 - Nowe testy: 22 (Mcp 11, Infrastructure 4, UI 7). Przechodzą na istniejącym kodzie od pierwszej poprawnej wersji, więc nie widziano ich czerwonych z powodu błędu produktu (poza wariantem S32 wyżej).
+- Po fali poprawek W3 (`dotnet test ServicesChecker.sln`): Domain 73/73; Infrastructure 469 zaliczonych, 27 pominiętych (496); UI 407 zaliczonych, 3 pominięte (410); Mcp 144/144; 0 niepowodzeń.
