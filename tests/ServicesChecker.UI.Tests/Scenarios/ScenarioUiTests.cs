@@ -124,7 +124,7 @@ public class ScenarioUiTests : IDisposable
         using var saved = JsonDocument.Parse(File.ReadAllText(Path.Combine(_appDirectory, "settings.json")));
         var root = saved.RootElement;
         root.GetProperty("theme").GetInt32().Should().Be(2);
-        root.GetProperty("serviceRefreshIntervalSeconds").GetInt32().Should().Be(9);
+        root.TryGetProperty("serviceRefreshIntervalSeconds", out _).Should().BeFalse("no setting reads a refresh interval any more");
         root.GetProperty("selectedContainerId").GetString().Should().Be("abc");
         root.GetProperty("packagesRoot").GetString().Should().Be(Path.Combine(_appDirectory, "work"));
         root.GetProperty("dockerMode").GetString().Should().Be("auto");
