@@ -46,12 +46,15 @@ public class MainWindowUpdateCheckTests
         await ExpectCheckEveryIntervalAsync();
     }
 
-    [Fact]
-    public async Task UpdateCheck_WhenTheFirstOneFails_IsRetriedOnlyAfterTheInterval()
+    // The start-up check runs outside the periodic loop, so each of the two is made to fail.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task UpdateCheck_WhenOneFails_TheNextRunsOnlyAfterTheInterval(int failingCheck)
     {
         _updates.Setup(x => x.CheckForUpdateAsync(It.IsAny<CancellationToken>()))
             .Callback(OnCheck)
-            .Returns(() => _checkCount == 1
+            .Returns(() => _checkCount == failingCheck
                 ? Task.FromException<UpdateInfo?>(new HttpRequestException("rate limit exceeded"))
                 : Task.FromResult<UpdateInfo?>(null));
 
@@ -84,7 +87,11 @@ public class MainWindowUpdateCheckTests
         await ExpectCheckAsync();
         _checkCount.Should().Be(2);
 
-        _time.Advance(Interval);
+        _time.Advance(Interval - Tick);
+        await ExpectNoCheckAsync();
+        _checkCount.Should().Be(2);
+
+        _time.Advance(Tick);
         await ExpectCheckAsync();
         _checkCount.Should().Be(3);
     }
