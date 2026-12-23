@@ -132,11 +132,11 @@ public class MainWindowCloseTests
         var services = new Mock<ServicesTabViewModel>(
             Mock.Of<IServiceRepository>(), Mock.Of<IWindowsServiceManager>(), Mock.Of<IRestEndpointChecker>(),
             Mock.Of<IDockerContainerManager>(), settings.Object, Mock.Of<IClipboardService>(),
-            Mock.Of<IMergedConfigurationService>(), Mock.Of<IDockerFeatureService>());
+            Mock.Of<IMergedConfigurationService>(), Mock.Of<IDockerFeatureService>(), TimeProvider.System);
         var configuration = new Mock<ConfigurationTabViewModel>(
             Mock.Of<ILogFileRepository>(), Mock.Of<IFileSystemService>(), Mock.Of<IMergedConfigurationService>(),
-            settings.Object, Mock.Of<IEnvironmentVariables>());
-        var statistics = new Mock<StatisticsTabViewModel>(Mock.Of<IDockerStorageService>(), Mock.Of<IDockerFeatureService>());
+            settings.Object, Mock.Of<IEnvironmentVariables>(), TimeProvider.System);
+        var statistics = new Mock<StatisticsTabViewModel>(Mock.Of<IDockerStorageService>(), Mock.Of<IDockerFeatureService>(), TimeProvider.System);
         var main = new MainWindowViewModel(
             services.Object, configuration.Object, statistics.Object, await _packages.CreateAsync(), settings.Object, updates.Object,
             TimeProvider.System);

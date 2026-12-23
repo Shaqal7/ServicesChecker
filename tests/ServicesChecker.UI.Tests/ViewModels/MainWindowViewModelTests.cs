@@ -29,18 +29,18 @@ public class MainWindowViewModelTests
             Mock.Of<ISettingsRepository>(),
             Mock.Of<IClipboardService>(),
             Mock.Of<IMergedConfigurationService>(),
-            Mock.Of<IDockerFeatureService>());
+            Mock.Of<IDockerFeatureService>(), TimeProvider.System);
 
         _mockConfigurationTab = new Mock<ConfigurationTabViewModel>(
             Mock.Of<ILogFileRepository>(),
             Mock.Of<IFileSystemService>(),
             Mock.Of<IMergedConfigurationService>(),
             Mock.Of<ISettingsRepository>(),
-            Mock.Of<IEnvironmentVariables>());
+            Mock.Of<IEnvironmentVariables>(), TimeProvider.System);
 
         _mockStatisticsTab = new Mock<StatisticsTabViewModel>(
             Mock.Of<IDockerStorageService>(),
-            Mock.Of<IDockerFeatureService>());
+            Mock.Of<IDockerFeatureService>(), TimeProvider.System);
 
         _mockSettingsRepository = new Mock<ISettingsRepository>();
         _mockSettingsRepository.Setup(x => x.GetAsync(It.IsAny<CancellationToken>()))

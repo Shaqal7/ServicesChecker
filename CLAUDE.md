@@ -27,6 +27,7 @@ dotnet clean ServicesChecker.sln
 - `develop` is the default and integration branch; work branches start from it. `main` is the release branch: every push to it publishes a release that installed copies update to.
 - `.github/workflows/ci.yml` runs on pushes to `develop` and `feat/**` and on pull requests: restore, Release build and `dotnet test` on `windows-latest`.
 - `.github/workflows/release.yml` runs on pushes to `main` and by hand: the same build and tests, then it publishes the UI project, tags the commit `v<yyyy.MM.dd>-<short sha>` and creates a GitHub Release with `ServicesChecker-win-x64.zip`. The tag becomes the build's `InformationalVersion`.
+- Both workflows report failed tests as error annotations on the run page (`.github/scripts/report-failed-tests.ps1`), visible without signing in.
 - Self-update: `GitHubUpdateService` asks for the latest release at start-up and then every `MainWindowViewModel.UpdateCheckInterval` (the unauthenticated GitHub API allows 60 requests per hour per IP address, shared by every computer behind it). A local build has the version `dev` (`Directory.Build.props`) and never looks for updates. The update script leaves the files in `ConfigurationFiles.ProtectedFileNames` alone, and the update is refused while another process runs the same executable, for example an MCP server (`UpdateProcessGuard`).
 
 ## Solution Layout

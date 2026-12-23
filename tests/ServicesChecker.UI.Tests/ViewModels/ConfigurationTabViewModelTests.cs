@@ -114,23 +114,24 @@ public class ConfigurationTabViewModelTests
     public async Task StartAutoRefresh_ShouldCallLoadLogFilesAsyncPeriodically()
     {
         // Arrange
-        var logFiles = new List<LogFileInfo>
-        {
-            new() { FilePath = @"C:\Logs\file1.log", FileName = "file1.log" }
-        };
+        var clock = new AutoRefreshClock();
+        var calls = new SignallingCounter();
+        var viewModel = CreateViewModel(clock);
         _mockLogFileRepository.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(logFiles);
+            .Callback(() => calls.Increment())
+            .ReturnsAsync(new List<LogFileInfo>());
 
-        var viewModel = CreateViewModel();
-        await Task.Delay(200); // Allow initialization
-        _mockLogFileRepository.Invocations.Clear(); // Clear initialization calls
-
-        // Act
+        // Act - the loop refreshes at once, then waits for the interval
         viewModel.StartAutoRefresh();
-        await Task.Delay(11000); // Wait for at least one refresh cycle (10 seconds + buffer)
+        await clock.Timers.ReachedAsync(1);
+        clock.Advance(TimeSpan.FromSeconds(10) - TimeSpan.FromTicks(1));
+        var callsBeforeInterval = calls.Count;
+        clock.Advance(TimeSpan.FromTicks(1));
+        await clock.Timers.ReachedAsync(2);
 
-        // Assert - Should be called at least once during the refresh cycle
-        _mockLogFileRepository.Verify(x => x.GetAllAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        // Assert
+        callsBeforeInterval.Should().Be(1);
+        calls.Count.Should().Be(2);
 
         // Cleanup
         viewModel.StopAutoRefresh();
@@ -140,25 +141,24 @@ public class ConfigurationTabViewModelTests
     public async Task StopAutoRefresh_ShouldStopPeriodicRefresh()
     {
         // Arrange
-        var logFiles = new List<LogFileInfo>
-        {
-            new() { FilePath = @"C:\Logs\file1.log", FileName = "file1.log" }
-        };
+        var clock = new AutoRefreshClock();
+        var calls = new SignallingCounter();
+        var viewModel = CreateViewModel(clock);
         _mockLogFileRepository.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(logFiles);
-
-        var viewModel = CreateViewModel();
-        await Task.Delay(200); // Allow initialization
+            .Callback(() => calls.Increment())
+            .ReturnsAsync(new List<LogFileInfo>());
+        viewModel.StartAutoRefresh();
+        await clock.Timers.ReachedAsync(1);
+        var loop = viewModel.AutoRefreshTask;
 
         // Act
-        viewModel.StartAutoRefresh();
-        await Task.Delay(500); // Let it start
-        _mockLogFileRepository.Invocations.Clear(); // Clear all previous calls
         viewModel.StopAutoRefresh();
-        await Task.Delay(11000); // Wait for what would be a refresh cycle
+        await Task.WhenAny(loop).WaitAsync(TimeSpan.FromSeconds(30));
+        clock.Advance(TimeSpan.FromSeconds(10));
 
-        // Assert - Should not be called after stopping
-        _mockLogFileRepository.Verify(x => x.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
+        // Assert
+        loop.Status.Should().Be(TaskStatus.RanToCompletion);
+        calls.Count.Should().Be(1);
     }
 
     [Fact]
@@ -574,13 +574,14 @@ public class ConfigurationTabViewModelTests
             It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(2)); // Only 2 existing files
     }
 
-    private ConfigurationTabViewModel CreateViewModel()
+    private ConfigurationTabViewModel CreateViewModel(TimeProvider? timeProvider = null)
     {
         return new ConfigurationTabViewModel(
             _mockLogFileRepository.Object,
             _mockFileSystemService.Object,
             _mergedConfiguration,
             _mockSettingsRepository.Object,
-            _mockEnvironment.Object);
+            _mockEnvironment.Object,
+            timeProvider);
     }
 }
