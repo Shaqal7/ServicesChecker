@@ -162,18 +162,50 @@ public class ServicesTabAutoRefreshTests
         viewModel.StopAutoRefresh();
     }
 
-    private ServicesTabViewModel Create()
+    [Fact]
+    public async Task AutoRefresh_ServiceStoppedWhileItsCheckRuns_KeepsStopPending()
+    {
+        _repository.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+            [new ServiceInfo { Name = "Spooler", Type = ServiceType.WindowsService }]);
+        var manager = new Mock<IWindowsServiceManager>();
+        manager.Setup(x => x.GetStatusAsync("Spooler", It.IsAny<CancellationToken>())).ReturnsAsync(ServiceStatus.Running);
+        var viewModel = Create(manager.Object, expectedCount: 1);
+        var service = viewModel.Services.Single();
+        var check = new TaskCompletionSource<ServiceStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        manager.Setup(x => x.GetStatusAsync("Spooler", It.IsAny<CancellationToken>()))
+            .Returns(() => { _checks.Increment(); return check.Task; });
+        manager.Setup(x => x.StopAsync("Spooler", It.IsAny<CancellationToken>())).Returns(stop.Task);
+        viewModel.StartAutoRefresh();
+        await _clock.Timers.ReachedAsync(1);
+        _clock.Advance(Interval);
+        await _checks.ReachedAsync(1);
+
+        var stopping = viewModel.StopServiceCommand.ExecuteAsync(service);
+        service.Status.Should().Be(ServiceStatus.StopPending);
+        check.SetResult(ServiceStatus.Running);
+        await _clock.Timers.ReachedAsync(2);
+
+        service.Status.Should().Be(ServiceStatus.StopPending, "the check started before the stop is out of date");
+        manager.Setup(x => x.GetStatusAsync("Spooler", It.IsAny<CancellationToken>())).ReturnsAsync(ServiceStatus.Stopped);
+        stop.SetResult();
+        await stopping.WaitAsync(HangGuard);
+        service.Status.Should().Be(ServiceStatus.Stopped);
+        viewModel.StopAutoRefresh();
+    }
+
+    private ServicesTabViewModel Create(IWindowsServiceManager? manager = null, int expectedCount = 2)
     {
         var feature = new Mock<IDockerFeatureService>();
         feature.Setup(x => x.GetStateAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new DockerFeatureState(DockerMode.Disabled, false, DockerAvailability.NotInstalled));
 
-        var viewModel = new ServicesTabViewModel(_repository.Object, Mock.Of<IWindowsServiceManager>(),
+        var viewModel = new ServicesTabViewModel(_repository.Object, manager ?? Mock.Of<IWindowsServiceManager>(),
             _checker.Object, Mock.Of<IDockerContainerManager>(), Mock.Of<ISettingsRepository>(),
             Mock.Of<IClipboardService>(), _merged, feature.Object, _clock);
 
-        // The constructor has loaded and checked both services already.
-        viewModel.Services.Should().HaveCount(2);
+        // The constructor has loaded and checked the services already.
+        viewModel.Services.Should().HaveCount(expectedCount);
         return viewModel;
     }
 }

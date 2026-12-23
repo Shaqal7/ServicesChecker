@@ -196,25 +196,33 @@ public partial class ServicesTabViewModel : ViewModelBase
         {
             if (service.IsBusy) return;
 
+            ServiceStatus status;
+            string? version = service.Version;
+            string? error = null;
             try
             {
                 if (service.Type == ServiceType.RestEndpoint)
                 {
-                    service.Status = await _restEndpointChecker.CheckHealthAsync(service.Name);
+                    status = await _restEndpointChecker.CheckHealthAsync(service.Name);
                 }
                 else
                 {
-                    service.Status = await _windowsServiceManager.GetStatusAsync(service.Name);
-                    service.Version = await _windowsServiceManager.GetVersionAsync(service.Name);
+                    status = await _windowsServiceManager.GetStatusAsync(service.Name);
+                    version = await _windowsServiceManager.GetVersionAsync(service.Name);
                 }
-                service.ErrorMessage = null;
             }
             catch (Exception ex)
             {
-                service.Status = ServiceStatus.Error;
-                service.ErrorMessage = ex.Message;
+                status = ServiceStatus.Error;
+                error = ex.Message;
             }
 
+            // A start, stop or restart begun during the check shows its own status and checks again when done.
+            if (service.IsBusy) return;
+
+            service.Status = status;
+            service.Version = version;
+            service.ErrorMessage = error;
             service.LastChecked = DateTime.UtcNow;
         });
 
