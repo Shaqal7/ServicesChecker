@@ -101,23 +101,38 @@ public partial class ServicesTabViewModel : ViewModelBase
         _refreshCts = new CancellationTokenSource();
 
         // The loop keeps its own token: the field is cleared or replaced while a refresh is still running.
-        var token = _refreshCts.Token;
-        AutoRefreshTask = Task.Run(async () =>
-        {
-            while (!token.IsCancellationRequested)
-            {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(5000), _timeProvider, token);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
+        AutoRefreshTask = RunAutoRefreshAsync(_refreshCts.Token);
+    }
 
+    /// <summary>
+    /// Not on the thread pool: the loop resumes on the caller's context, which in the application is the UI
+    /// thread, where the service list is loaded, added to and removed from and where the items are bound to the
+    /// view. The status checks themselves do not hold that thread.
+    /// </summary>
+    private async Task RunAutoRefreshAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(5000), _timeProvider, token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            try
+            {
                 await RefreshStatusesAsync();
             }
-        });
+            catch (Exception ex)
+            {
+                // A failed refresh does not end the loop; the next cycle tries again.
+                if (!token.IsCancellationRequested)
+                    SetError(string.Format(CultureInfo.CurrentCulture, Strings.ServicesAutoRefreshFailed, ex.Message));
+            }
+        }
     }
 
     public virtual void StopAutoRefresh()
@@ -159,7 +174,8 @@ public partial class ServicesTabViewModel : ViewModelBase
 
     private async Task RefreshStatusesAsync()
     {
-        var tasks = _allServices.Select(async service =>
+        // A copy: the list may change while the checks run, and the services removed by then are left alone.
+        var tasks = _allServices.ToList().Select(async service =>
         {
             if (service.IsBusy) return;
 

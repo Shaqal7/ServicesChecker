@@ -1,0 +1,148 @@
+using System.Globalization;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using FluentAssertions;
+using Moq;
+using ServicesChecker.Application.Interfaces.Repositories;
+using ServicesChecker.Application.Interfaces.Services;
+using ServicesChecker.Domain.Entities;
+using ServicesChecker.Domain.Enums;
+using ServicesChecker.UI.Resources;
+using ServicesChecker.UI.Tests.TestDoubles;
+using ServicesChecker.UI.ViewModels;
+
+namespace ServicesChecker.UI.Tests.ViewModels;
+
+/// <summary>The auto-refresh of the Services tab while the service list changes, and after a failed refresh.</summary>
+public class ServicesTabAutoRefreshTests
+{
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
+
+    private readonly AutoRefreshClock _clock = new();
+    private readonly Mock<IServiceRepository> _repository = new();
+    private readonly Mock<IRestEndpointChecker> _checker = new();
+    private readonly SignallingCounter _checks = new();
+
+    public ServicesTabAutoRefreshTests()
+    {
+        _repository.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+        [
+            new ServiceInfo { Name = "http://a/health", Type = ServiceType.RestEndpoint },
+            new ServiceInfo { Name = "http://b/health", Type = ServiceType.RestEndpoint }
+        ]);
+        _checker.Setup(x => x.CheckHealthAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ServiceStatus.Available);
+    }
+
+    [Fact]
+    public async Task AutoRefresh_ServiceRemovedWhileRefreshWalksTheList_KeepsRefreshing()
+    {
+        var viewModel = Create();
+        using var release = new ManualResetEventSlim();
+        var firstCheckStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _checker.Setup(x => x.CheckHealthAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string name, CancellationToken _) =>
+            {
+                if (_checks.Increment() == 1)
+                {
+                    // Holds the refresh between the first and the second service of the list.
+                    firstCheckStarted.SetResult();
+                    release.Wait(HangGuard);
+                }
+
+                return Task.FromResult(ServiceStatus.Available);
+            });
+        viewModel.StartAutoRefresh();
+        await _clock.Timers.ReachedAsync(1);
+
+        // Another thread fires the timer: the refresh holds the thread that resumes the loop.
+        var firing = Task.Run(() => _clock.Advance(Interval));
+        await firstCheckStarted.Task.WaitAsync(HangGuard);
+        await viewModel.RemoveServiceCommand.ExecuteAsync(viewModel.Services.Last());
+        release.Set();
+        await firing.WaitAsync(HangGuard);
+        await Task.WhenAny(viewModel.AutoRefreshTask, _clock.Timers.ReachedAsync(2));
+        viewModel.AutoRefreshTask.Exception.Should().BeNull();
+        await _clock.Timers.ReachedAsync(2);
+
+        _clock.Advance(Interval);
+        await _clock.Timers.ReachedAsync(3);
+
+        viewModel.AutoRefreshTask.IsCompleted.Should().BeFalse("the loop goes on after the list has changed");
+        viewModel.ErrorMessage.Should().BeNull();
+        _checks.Count.Should().BeGreaterThanOrEqualTo(2, "the next cycle refreshes the services that are left");
+        viewModel.StopAutoRefresh();
+    }
+
+    [AvaloniaFact]
+    public async Task AutoRefresh_StartedOnUiThread_RefreshesOnUiThread()
+    {
+        var viewModel = Create();
+        var onUiThread = new List<bool>();
+        _checker.Setup(x => x.CheckHealthAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                lock (onUiThread) onUiThread.Add(Dispatcher.UIThread.CheckAccess());
+                _checks.Increment();
+                return Task.FromResult(ServiceStatus.Unavailable);
+            });
+        foreach (var service in viewModel.Services)
+            service.PropertyChanged += (_, _) => { lock (onUiThread) onUiThread.Add(Dispatcher.UIThread.CheckAccess()); };
+
+        viewModel.StartAutoRefresh();
+        await _clock.Timers.ReachedAsync(1);
+        _clock.Advance(Interval);
+        await _clock.Timers.ReachedAsync(2);
+        viewModel.StopAutoRefresh();
+
+        _checks.Count.Should().Be(2);
+        viewModel.Services.Should().OnlyContain(s => s.Status == ServiceStatus.Unavailable);
+        lock (onUiThread)
+            onUiThread.Should().NotBeEmpty().And.OnlyContain(x => x,
+                "the service list and the items bound to the view are touched on the UI thread only");
+    }
+
+    [Fact]
+    public async Task AutoRefresh_RefreshThrows_ShowsErrorAndKeepsRefreshing()
+    {
+        var viewModel = Create();
+        var saves = new SignallingCounter();
+        _repository.SetupSequence(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException("read cancelled"))
+            .ReturnsAsync([new ServiceInfo { Name = "http://a/health", Type = ServiceType.RestEndpoint }]);
+        _repository.Setup(x => x.SaveAllAsync(It.IsAny<IEnumerable<ServiceInfo>>(), It.IsAny<CancellationToken>()))
+            .Callback(() => saves.Increment())
+            .Returns(Task.CompletedTask);
+        viewModel.StartAutoRefresh();
+        await _clock.Timers.ReachedAsync(1);
+
+        _clock.Advance(Interval);
+        await Task.WhenAny(viewModel.AutoRefreshTask, _clock.Timers.ReachedAsync(2));
+
+        viewModel.AutoRefreshTask.IsCompleted.Should().BeFalse("a failed refresh does not end the loop");
+        viewModel.ErrorMessage.Should().Be(string.Format(CultureInfo.CurrentCulture, Strings.ServicesAutoRefreshFailed, "read cancelled"));
+
+        _clock.Advance(Interval);
+        await saves.ReachedAsync(1);
+        await _clock.Timers.ReachedAsync(3);
+        viewModel.AutoRefreshTask.IsCompleted.Should().BeFalse();
+        viewModel.StopAutoRefresh();
+        await viewModel.AutoRefreshTask.WaitAsync(HangGuard);
+    }
+
+    private ServicesTabViewModel Create()
+    {
+        var feature = new Mock<IDockerFeatureService>();
+        feature.Setup(x => x.GetStateAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DockerFeatureState(DockerMode.Disabled, false, DockerAvailability.NotInstalled));
+
+        var viewModel = new ServicesTabViewModel(_repository.Object, Mock.Of<IWindowsServiceManager>(),
+            _checker.Object, Mock.Of<IDockerContainerManager>(), Mock.Of<ISettingsRepository>(),
+            Mock.Of<IClipboardService>(), new FakeMergedConfiguration(_repository.Object), feature.Object, _clock);
+
+        // The constructor has loaded and checked both services already.
+        viewModel.Services.Should().HaveCount(2);
+        return viewModel;
+    }
+}
