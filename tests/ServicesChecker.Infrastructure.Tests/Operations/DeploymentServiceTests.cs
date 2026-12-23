@@ -419,9 +419,10 @@ public class DeploymentServiceTests : IDisposable
         _cleanup.Add(process);
         (await process.ReadLineAsync()).Should().Be("READY");
         D.KillOnStopTimeout = [processName + ".exe"];
-        _services["Svc B"].OnStop = () => Process.GetProcessesByName(processName).Length > 0
-            ? new ServiceControlResult(ServiceControlOutcome.Timeout, "still running")
-            : null;
+        // Ask the process itself: while this test holds a handle to it, Windows may still list it by name after it exited.
+        _services["Svc B"].OnStop = () => process.HasExited
+            ? null
+            : new ServiceControlResult(ServiceControlOutcome.Timeout, "still running");
         await PublishAndFetchAsync(("app.dll", "v1"));
 
         var report = await CreateService().DeployAsync("App B");
