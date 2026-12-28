@@ -96,6 +96,9 @@
   <data name="ServicesFileUnreadable" xml:space="preserve">
     <value>Cannot read the local services list: {0}</value>
   </data>
+  <data name="ServicesAutoRefreshFailed" xml:space="preserve">
+    <value>Refreshing the service statuses failed, the next refresh will try again: {0}</value>
+  </data>
   <data name="DockerNotRunning" xml:space="preserve">
     <value>Docker is not running. Start Docker Desktop to see containers.</value>
   </data>

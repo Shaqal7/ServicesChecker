@@ -20,6 +20,16 @@ jobs:
     runs-on: windows-latest
 
     steps:
+      # A manual run defaults to the default branch (develop); only main may publish a release.
+      - name: Require main branch
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        env:
+          RUN_REF: ${{ github.ref }}
+        run: |
+          echo "::error::Releases are published only from main; this run is on $env:RUN_REF."
+          exit 1
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -80,6 +90,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
+          # Without it the new tag lands on the default branch (develop), not on the commit built here.
+          target_commitish: ${{ github.sha }}
           name: ServicesChecker ${{ steps.version.outputs.tag }}
           files: ServicesChecker-win-x64.zip
           generate_release_notes: true
