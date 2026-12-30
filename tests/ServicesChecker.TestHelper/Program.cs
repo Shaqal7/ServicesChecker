@@ -24,6 +24,8 @@ using ServicesChecker.TestHelper;
 //                                              executable), or print IGNORED and stay
 //   memory <appDir> <megabytes>                fill that much memory, print READY and sleep until killed (a process that
 //                                              takes a moment to end)
+//   service <appDir> <file> <milliseconds>     run as a Windows service that keeps <file> open; the process ends that long
+//                                              after the service stopped (its id is in <file>.pid)
 //   exit <appDir> <code> [<line>...]           print every line, then exit with <code>
 //   read-stdin <appDir>                        read standard input to its end, print READ <characters>, exit 0
 //   sleep <appDir> <milliseconds> <marker>     create <marker>.started, sleep, create <marker>.done, print SLEPT,
@@ -159,6 +161,10 @@ switch (args[0])
         GC.KeepAlive(blocks);
         return 0;
     }
+
+    case "service":
+        TestServiceHost.Run(args[2], TimeSpan.FromMilliseconds(int.Parse(args[3], CultureInfo.InvariantCulture)));
+        return 0;
 
     case "exit":
         foreach (var line in args.Skip(3))
