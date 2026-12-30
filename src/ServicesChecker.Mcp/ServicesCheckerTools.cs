@@ -66,7 +66,8 @@ public sealed class ServicesCheckerTools(McpToolService service)
         ToResult(await service.FetchPackagesAsync(names, force, Forward(progress)));
 
     [McpServerTool(Name = ToolNames.Deploy, Title = "Deploy a package", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
-    [Description("Deploys the fetched package of a configured deployment: stops its services, backs up and copies the files, "
+    [Description("Deploys the fetched package of a configured deployment: closes its configured programs (unsaved work in them is "
+                 + "lost), stops its services, backs up and copies the files, "
                  + "runs the post-deploy command, starts the services and checks the endpoints. Returns the operation report. "
                  + "Once started, the operation always runs to its end.")]
     public async Task<CallToolResult> DeployAsync(
@@ -76,7 +77,8 @@ public sealed class ServicesCheckerTools(McpToolService service)
         ToResult(await service.DeployAsync(name, force, Forward(progress)));
 
     [McpServerTool(Name = ToolNames.Update, Title = "Fetch and deploy", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
-    [Description("Fetches the package source of a configured deployment and deploys it in one operation. Returns one report "
+    [Description("Fetches the package source of a configured deployment and deploys it in one operation, closing its configured "
+                 + "programs (unsaved work in them is lost) and stopping its services. Returns one report "
                  + "with the steps of both parts; no change when the package is up to date and already deployed.")]
     public async Task<CallToolResult> UpdateAsync(
         [Description(NameOfDeployment)] string name,
@@ -86,7 +88,8 @@ public sealed class ServicesCheckerTools(McpToolService service)
 
     [McpServerTool(Name = ToolNames.Rollback, Title = "Roll back a deployment", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Restores the installation of a configured deployment from its latest backup (also one left by an unfinished "
-                 + "run) and removes that backup. Returns the operation report.")]
+                 + "run) and removes that backup. Closes the configured programs (unsaved work in them is lost) and stops the "
+                 + "services first. Returns the operation report.")]
     public async Task<CallToolResult> RollbackAsync(
         [Description(NameOfDeployment)] string name,
         IProgress<ProgressNotificationValue>? progress = null) =>

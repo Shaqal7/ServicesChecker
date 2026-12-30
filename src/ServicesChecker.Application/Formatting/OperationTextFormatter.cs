@@ -37,6 +37,10 @@ public sealed class OperationTextFormatter(Func<string, string?> find)
         if (code == DeploymentCodes.StepKillProcesses && arguments.Count > 1)
             arguments = [string.Join(", ", arguments.Take(arguments.Count - 1))];
 
+        // The process names are followed by the numbers of processes closed and killed.
+        if (code == DeploymentCodes.StepCloseProcesses && arguments.Count > 2)
+            arguments = [string.Join(", ", arguments.SkipLast(2)), .. arguments.TakeLast(2)];
+
         return Format("Step_", code, arguments);
     }
 
@@ -52,6 +56,9 @@ public sealed class OperationTextFormatter(Func<string, string?> find)
 
         if (code == DeploymentCodes.StepKillProcesses)
             arguments = [string.Join(", ", arguments)];
+
+        if (code == DeploymentCodes.StepCloseProcesses)
+            return Format("Step_", code + "_started", [string.Join(", ", arguments)]);
 
         return Format("Step_", code, arguments);
     }

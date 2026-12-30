@@ -86,6 +86,7 @@ public static class ConfigurationParser
     private static List<string> NormalizeAndValidateDeployment(Deployment deployment, JsonElement raw)
     {
         // JSON null for a list is read as null although the property is declared non-nullable.
+        deployment.CloseProcesses ??= [];
         deployment.StopServices ??= [];
         deployment.KillOnStopTimeout ??= [];
         deployment.ExcludeDirs ??= [];

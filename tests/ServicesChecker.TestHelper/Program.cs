@@ -19,6 +19,8 @@ using ServicesChecker.TestHelper;
 //                                              targets <prefix>-0..count-1, print DONE; with <start> (a UTC
 //                                              date and time) the log clock starts there and moves 1 s per reading
 //   wait <appDir>                              print READY and sleep until killed (a process to kill by name)
+//   window <appDir> <close|ignore>             show a window outside the screen, print READY; on a request to close
+//                                              print CLOSING and exit, or print IGNORED and stay
 //   exit <appDir> <code> [<line>...]           print every line, then exit with <code>
 //   read-stdin <appDir>                        read standard input to its end, print READ <characters>, exit 0
 //   sleep <appDir> <milliseconds> <marker>     create <marker>.started, sleep, create <marker>.done, print SLEPT,
@@ -129,6 +131,10 @@ switch (args[0])
     case "wait":
         Console.WriteLine("READY");
         Thread.Sleep(Timeout.Infinite);
+        return 0;
+
+    case "window":
+        TestWindow.Run(ignoreClose: args[2] == "ignore");
         return 0;
 
     case "exit":

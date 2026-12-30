@@ -3,6 +3,9 @@ namespace ServicesChecker.Infrastructure.Operations;
 /// <summary>Fixed timings and limits of <see cref="DeploymentService"/> (spec 5.3); tests shorten them.</summary>
 public sealed class DeploymentOptions
 {
+    /// <summary>Time a program of <c>closeProcesses</c> gets to end after its window was asked to close; then it is killed.</summary>
+    public TimeSpan CloseTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
     /// <summary>Extra wait for a service to stop after the processes of <c>killOnStopTimeout</c> were killed.</summary>
     public TimeSpan KillGracePeriod { get; init; } = TimeSpan.FromSeconds(30);
 

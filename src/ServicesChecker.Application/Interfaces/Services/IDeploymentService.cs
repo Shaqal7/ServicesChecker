@@ -7,7 +7,7 @@ namespace ServicesChecker.Application.Interfaces.Services;
 /// the "update" action (spec 5.3 - 5.5). Every operation takes its locks itself, appends its report to the
 /// operation log and returns errors in the report instead of throwing.
 /// <para>
-/// Cancellation is honoured only until services are stopped: from then on an operation always finishes in a
+/// Cancellation is honoured only until programs are closed and services stopped: from then on an operation always finishes in a
 /// consistent state (the files, the services and the deploy state agree with the report).
 /// </para>
 /// </summary>

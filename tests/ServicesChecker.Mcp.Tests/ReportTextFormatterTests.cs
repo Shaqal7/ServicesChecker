@@ -58,6 +58,13 @@ public class ReportTextFormatterTests
     }
 
     [Fact]
+    public void Step_CloseProcesses_ShowsTheProcessNamesAndCounts()
+    {
+        ReportTextFormatter.Step(DeploymentCodes.StepCloseProcesses, ["AppA.exe", "AppA.Tool.exe", "1", "2"])
+            .Should().Be("Close programs AppA.exe, AppA.Tool.exe (closed: 1, killed: 2; not started again)");
+    }
+
+    [Fact]
     public void Progress_FileWithoutTotal_UsesTheShortText()
     {
         ReportTextFormatter.Progress(DeploymentCodes.ProgressFile, ["bin\\a.dll", "3", ""]).Should().Be("File 3: bin\\a.dll");

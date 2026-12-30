@@ -61,8 +61,8 @@ public abstract partial class PackageItemViewModel : ObservableObject
         if (!ReferenceEquals(_cancellation, operation))
             return;
 
-        // Cancellation is not honoured once services are being stopped.
-        if (progress.Code == DeploymentCodes.StepStopService)
+        // Cancellation is not honoured once programs are being closed or services stopped.
+        if (progress.Code is DeploymentCodes.StepCloseProcesses or DeploymentCodes.StepStopService)
             SetCanCancel(false);
 
         SetProgress(ReportTexts.Progress(progress.Code, progress.Arguments));
