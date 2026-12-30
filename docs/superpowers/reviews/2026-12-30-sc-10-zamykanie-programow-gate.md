@@ -101,4 +101,8 @@ Codex: not run (brak codex CLI na tym komputerze)
 - **G4:** zdanie w `README.md` § Deploying.
 - **G5:** błąd drugiego wyszukania wraca w wyniku razem z liczbą zamkniętych programów.
 - **Wygląd okna potwierdzenia:** wyrenderowane w motywie jasnym i ciemnym (kopia poza repo), tekst się zawija i mieści.
-- **Weryfikacja:** build bez błędów, 1163 testy zielone, 30 pominiętych.
+- **Weryfikacja:** build bez błędów, 1164 testy zielone, 30 pominiętych.
+
+## Wąskie review poprawki (`d22231d`)
+
+Werdykt: bez blokerów, jedna uwaga MINOR (M1, CONFIRMED), naprawiona: kończący się program o tej samej nazwie z innej instalacji był wliczany do zamkniętych, bo Windows nie podaje już jego ścieżki. Nadal jest oczekiwany (do 10 s), ale nie jest liczony; test `CloseAsync_ProgramOfAnotherInstallationIsEnding_IsNotCountedAsClosed`, czerwony na starym kodzie. Gdyby taki proces zawisł przy kończeniu, wdrożenie zakończy się błędem `processNotClosed` przed zmianami w usługach i plikach; zostaje tak celowo, bo jego folderu nie da się ustalić.

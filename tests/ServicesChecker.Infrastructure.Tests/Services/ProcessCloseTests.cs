@@ -152,6 +152,17 @@ public class ProcessCloseTests : IDisposable
     }
 
     [Fact]
+    public async Task CloseAsync_ProgramOfAnotherInstallationIsEnding_IsNotCountedAsClosed()
+    {
+        // Windows no longer tells the path of a process that is ending, so it cannot be told apart, only waited for.
+        var process = await StartAsync(Path.Combine(_app.Path, "AppA_2"), "memory", "1000");
+        using var other = Process.GetProcessById(process.Id);
+        other.Kill();
+
+        Expect(await _runner.CloseAsync([_name], _install, LongTimeout), closed: 0, killed: 0);
+    }
+
+    [Fact]
     public async Task CloseAsync_NothingRunning_ClosesNothing()
     {
         Expect(await _runner.CloseAsync([_name], _install, LongTimeout), closed: 0, killed: 0);

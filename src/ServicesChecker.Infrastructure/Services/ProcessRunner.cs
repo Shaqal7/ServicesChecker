@@ -98,7 +98,7 @@ public sealed class ProcessRunner : IProcessRunner
             await WaitForExitAsync(remaining, ExitWait, cancellationToken);
             var ended = processes.Where(p => p.HasExited).ToList();
             killed = ended.Count(terminated.Contains);
-            closed = ended.Count - killed;
+            closed = ended.Count(p => !p.IsFolderUnknown && !terminated.Contains(p));
             notEnded = processes.Except(ended).Select(p => p.Name).ToList();
         }
         finally

@@ -29,6 +29,9 @@ internal sealed class InstalledProcess : IDisposable
     /// <summary>False when the path of the process cannot be read or Windows does not allow this process to end it.</summary>
     public bool CanClose => _handle is not null;
 
+    /// <summary>True for a process that was ending already and whose folder Windows no longer tells.</summary>
+    public bool IsFolderUnknown { get; private init; }
+
     /// <summary>Whether the process has ended and released its files; false for one that cannot be opened.</summary>
     public bool HasExited => _handle is not null && NativeMethods.WaitForSingleObject(_handle, 0) == NativeMethods.WaitObject0;
 
@@ -168,9 +171,9 @@ internal sealed class InstalledProcess : IDisposable
             handle.Dispose();
         }
 
-        // Windows refuses both for a process that is ending: that is no lack of rights.
+        // Windows may refuse either for a process that is ending: that is no lack of rights.
         if (IsEnding(query))
-            return new InstalledProcess(id, name, query);
+            return new InstalledProcess(id, name, query) { IsFolderUnknown = path is null };
         query.Dispose();
         return new InstalledProcess(id, name, null);
     }
