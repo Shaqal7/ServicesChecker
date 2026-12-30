@@ -46,6 +46,7 @@
       "name": "App A",
       "from": "App A",
       "installDir": "D:\\Apps\\AppA",
+      "closeProcesses": ["AppA.exe"],
       "stopServices": ["AppA Service"],
       "excludeDirs": ["*"],
       "excludeFiles": ["database.properties"],

@@ -181,7 +181,7 @@ New settings, all optional:
 
 A profile is a JSON file with the optional sections `services`, `logFiles`, `packageSources` and `deployments`; see [profile.example.json](docs/examples/profile.example.json). `schemaVersion` defaults to 1, and a profile with a newer version is rejected.
 
-> ⚠️ **Only use a profile you trust.** It is a shared file that can run commands on your machine (`postDeploy`), kill processes (`killOnStopTimeout`), stop services, choose the folders that deployments write into and the packages that go there, and list log files that the application can delete. Keep it where only trusted people can write.
+> ⚠️ **Only use a profile you trust.** It is a shared file that can run commands on your machine (`postDeploy`), close and kill processes (`closeProcesses`, `killOnStopTimeout`), stop services, choose the folders that deployments write into and the packages that go there, and list log files that the application can delete. Keep it where only trusted people can write.
 
 - The `SERVICESCHECKER_PROFILE` environment variable, when not empty, takes precedence over `profilePath`. A relative path is ignored.
 - The window reads the profile at start, on **Save settings** and on **Refresh profile**. The MCP server reads it on every tool call.
@@ -216,6 +216,7 @@ Put local entries in `packages.json` next to the executable; see [packages.examp
 | `name` | yes | - | unique name |
 | `from` | yes | - | name of a package source (local or from the profile) |
 | `installDir` | yes | - | absolute path of an existing folder |
+| `closeProcesses` | no | none | file names of programs (`AppA.exe`) closed before the services are stopped, only when they run from `installDir`; see [Deploying](#deploying) |
 | `stopServices` | no | none | Windows services, stopped in this order and started in reverse |
 | `stopTimeoutSeconds` / `startTimeoutSeconds` | no | 120 | per service |
 | `killOnStopTimeout` | no | none | process names killed when a service does not stop in time |
@@ -237,18 +238,20 @@ The newest matching package is prepared in `packagesRoot\_staging` and replaces 
 
 ### Deploying
 
-1. Everything is checked first (folders, services, command, rights); on an error nothing changes.
-2. The services are stopped. A backup of the files about to change is written to `packagesRoot\_backups`.
+1. Everything is checked first (folders, programs to close, services, command, rights); on an error nothing changes.
+2. The programs of `closeProcesses` that run from `installDir` or its subfolders are closed, then the services are stopped. A backup of the files about to change is written to `packagesRoot\_backups`.
 3. Package files are copied over the installation. Files that an earlier deployment installed and the package no longer contains are moved to the backup. Other local files are not touched. A compared file that is missing is copied.
 4. If copying fails, or the deploy state cannot be saved afterwards, the installation is restored (`RolledBack`).
 5. The `postDeploy` command runs. If it fails or times out, **the services stay stopped**.
 6. All `stopServices` are started (also ones that were stopped before) and the endpoints are checked. A service or endpoint that does not come up gives a `Warning`.
 
+An open program locks its files, so list the programs of the installation in `closeProcesses`. Each one is asked to close its main window and is **killed** when it still runs after 15 seconds. A program without a window to ask, or with a dialog open, may be killed at once. **Unsaved work in it is lost**; the confirmation in the window names the programs, an MCP client gets no such question. The same program running from another folder is left alone, also when `installDir` contains a junction that leads to that folder. When a program cannot be closed, the operation fails before the services and files are touched. Closed programs are not started again. A roll back closes them too; a skipped deploy closes nothing.
+
 A deploy without force is **skipped** only when the fetched package is the last successfully deployed one *and* the installation still holds it from a successful run. The "Newer package fetched" mark follows the same rule. A `wholeFolder` source has no version, so **Deploy and Update on it always deploy, stopping the services**.
 
 If a run was interrupted or could not restore the files, the next deployment is refused until you **Roll back**. A roll back restores the files from before the deployment and removes the backup it used.
 
-Operations on the same source or deployment never run twice at once, whether started in the window or through MCP from the same installation: the second one fails immediately. Stopping and starting services needs administrator rights.
+Operations on the same source or deployment never run twice at once, whether started in the window or through MCP from the same installation: the second one fails immediately. Stopping and starting services needs administrator rights, and so does closing a program that runs as administrator.
 
 ### Docker
 

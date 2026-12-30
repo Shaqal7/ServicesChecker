@@ -155,6 +155,11 @@ public class ConfigurationParserTests
     [InlineData("\"keepBackups\": 0", "keepBackups")]
     [InlineData("\"stopServices\": [\"Svc\", \"\"]", "stopServices")]
     [InlineData("\"killOnStopTimeout\": [\" \"]", "killOnStopTimeout")]
+    [InlineData("\"closeProcesses\": [\"AppA.exe\", \" \"]", "closeProcesses")]
+    [InlineData("\"closeProcesses\": [null]", "closeProcesses")]
+    [InlineData("\"closeProcesses\": [\".exe\"]", "closeProcesses")]
+    [InlineData("\"closeProcesses\": [\"bin\\\\AppA.exe\"]", "closeProcesses")]
+    [InlineData("\"closeProcesses\": [\"AppA*\"]", "closeProcesses")]
     [InlineData("\"postDeploy\": { \"command\": \"tool.exe\" }", "postDeploy.command")]
     [InlineData("\"postDeploy\": { \"command\": \"D:\\\\t.exe\", \"timeoutSeconds\": 0 }", "postDeploy.timeoutSeconds")]
     public void Parse_InvalidDeploymentValue_IsRejectedWithReason(string field, string expectedInReason)
@@ -167,6 +172,28 @@ public class ConfigurationParserTests
 
         result.Content!.Deployments.Should().BeEmpty();
         result.Problems.Should().ContainSingle().Which.Reason.Should().Contain(expectedInReason);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(", \"closeProcesses\": null")]
+    [InlineData(", \"closeProcesses\": []")]
+    public void Parse_DeploymentWithoutProgramsToClose_IsAccepted(string field)
+    {
+        var result = ConfigurationParser.ParsePackagesFile(Deploy(field), "packages.json");
+
+        result.Problems.Should().BeEmpty();
+        result.Content!.Deployments.Should().ContainSingle().Which.CloseProcesses.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Parse_ProgramsToClose_AreRead()
+    {
+        var result = ConfigurationParser.ParsePackagesFile(
+            Deploy(", \"closeProcesses\": [\"AppA.exe\", \"AppA.Tool\"]"), "packages.json");
+
+        result.Problems.Should().BeEmpty();
+        result.Content!.Deployments.Should().ContainSingle().Which.CloseProcesses.Should().Equal("AppA.exe", "AppA.Tool");
     }
 
     [Fact]

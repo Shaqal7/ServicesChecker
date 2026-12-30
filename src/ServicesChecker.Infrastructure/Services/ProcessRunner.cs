@@ -15,6 +15,7 @@ namespace ServicesChecker.Infrastructure.Services;
 public sealed class ProcessRunner : IProcessRunner
 {
     private static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ExitPollInterval = TimeSpan.FromMilliseconds(100);
 
     // After the process exits, its output pipes may stay open in a grandchild that inherited them; do not wait for it.
     private static readonly TimeSpan OutputDrainWait = TimeSpan.FromSeconds(2);
@@ -24,9 +25,7 @@ public sealed class ProcessRunner : IProcessRunner
     public async Task<int> KillByNameAsync(string processName, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(processName);
-        var name = processName.Trim();
-        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            name = name[..^4];
+        var name = InstalledProcess.ProcessNameOf(processName);
         if (name.Length == 0)
             return 0;
 
@@ -59,6 +58,85 @@ public sealed class ProcessRunner : IProcessRunner
         }
 
         return killed;
+    }
+
+    public IReadOnlyList<string> FindUnclosable(IReadOnlyList<string> processNames, string directory)
+    {
+        ArgumentNullException.ThrowIfNull(processNames);
+        ArgumentNullException.ThrowIfNull(directory);
+        var processes = InstalledProcess.Find(processNames, directory);
+        try
+        {
+            return Unclosable(processes);
+        }
+        finally
+        {
+            processes.ForEach(p => p.Dispose());
+        }
+    }
+
+    public async Task<ProcessCloseResult> CloseAsync(
+        IReadOnlyList<string> processNames, string directory, TimeSpan closeTimeout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(processNames);
+        ArgumentNullException.ThrowIfNull(directory);
+        int closed, killed;
+        List<string> notEnded;
+        var processes = InstalledProcess.Find(processNames, directory);
+        try
+        {
+            if (Unclosable(processes) is { Count: > 0 } denied)
+                return new ProcessCloseResult(0, 0, denied, []);
+
+            // Every process gets the time, also one without a window: it may end together with one that has a window.
+            var asked = processes.Count(p => p.AskToClose());
+            if (asked > 0)
+                await WaitForExitAsync(processes, closeTimeout, cancellationToken);
+
+            var remaining = processes.Where(p => !p.HasExited).ToList();
+            var terminated = remaining.Where(p => p.Kill()).ToHashSet();
+            await WaitForExitAsync(remaining, ExitWait, cancellationToken);
+            var ended = processes.Where(p => p.HasExited).ToList();
+            killed = ended.Count(terminated.Contains);
+            closed = ended.Count(p => !p.IsFolderUnknown && !terminated.Contains(p));
+            notEnded = processes.Except(ended).Select(p => p.Name).ToList();
+        }
+        finally
+        {
+            processes.ForEach(p => p.Dispose());
+        }
+
+        // Looked up again: a process may have been started in the meantime.
+        List<InstalledProcess> left;
+        try
+        {
+            left = InstalledProcess.Find(processNames, directory);
+        }
+        catch (Exception ex)
+        {
+            // The programs closed so far still belong in the report.
+            return new ProcessCloseResult(closed, killed, [], notEnded.Distinct().ToList(), ex.Message);
+        }
+
+        try
+        {
+            var running = notEnded.Concat(left.Where(p => p.CanClose).Select(p => p.Name)).Distinct().ToList();
+            return new ProcessCloseResult(closed, killed, Unclosable(left), running);
+        }
+        finally
+        {
+            left.ForEach(p => p.Dispose());
+        }
+    }
+
+    private static List<string> Unclosable(IEnumerable<InstalledProcess> processes) =>
+        processes.Where(p => !p.CanClose).Select(p => p.Name).Distinct().ToList();
+
+    private static async Task WaitForExitAsync(List<InstalledProcess> processes, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        while (processes.Any(p => !p.HasExited) && clock.Elapsed < timeout)
+            await Task.Delay(ExitPollInterval, cancellationToken);
     }
 
     public async Task<CommandRunResult> RunAsync(CommandRequest request, CancellationToken cancellationToken = default)

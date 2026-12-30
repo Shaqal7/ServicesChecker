@@ -502,6 +502,171 @@ public class DeploymentServiceTests : IDisposable
         BackupDirectories().Should().BeEmpty();
     }
 
+    // ---- programs closed before the services are stopped (closeProcesses) ------------------------------
+
+    [Fact]
+    public async Task Deploy_ProgramOfTheInstallationIsRunning_ClosesItBeforeTheServicesAndReplacesItsFile()
+    {
+        var program = await StartProgramAsync("close");
+        var runningAtStop = true;
+        _services["Svc A"].OnStop = () =>
+        {
+            runningAtStop = !program.HasExited;
+            return null;
+        };
+        await PublishAndFetchAsync(($@"bin\{program.Name}.exe", "v1"));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        runningAtStop.Should().BeFalse("the program is closed before the first service is stopped");
+        CloseStep(report).Should().BeEquivalentTo(new { Result = StepResult.Success, Arguments = new[] { D.CloseProcesses[0], "1", "0" } });
+        File.ReadAllText(Path.Combine(_install, "bin", program.Name + ".exe")).Should().Be("v1");
+    }
+
+    [Fact]
+    public async Task Deploy_ProgramNotConfiguredToClose_KeepsRunningAndTheCopyIsRolledBack()
+    {
+        var program = await StartProgramAsync("close");
+        D.CloseProcesses = [];
+        await PublishAndFetchAsync(($@"bin\{program.Name}.exe", "v1"));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.RolledBack);
+        report.Steps.Should().NotContain(s => s.Code == DeploymentCodes.StepCloseProcesses);
+        program.HasExited.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Deploy_ProgramDoesNotCloseInTime_IsKilled()
+    {
+        var program = await StartProgramAsync("ignore");
+        await PublishAndFetchAsync(($@"bin\{program.Name}.exe", "v1"));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        program.HasExited.Should().BeTrue();
+        CloseStep(report).Arguments.Should().Equal(D.CloseProcesses[0], "0", "1");
+    }
+
+    [Fact]
+    public async Task Deploy_ProgramOfTheSameNameInAnotherFolder_KeepsRunning()
+    {
+        var program = await StartProgramAsync("close", _install + "_2");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        program.HasExited.Should().BeFalse();
+        CloseStep(report).Should().BeEquivalentTo(new { Result = StepResult.Skipped, Arguments = new[] { D.CloseProcesses[0], "0", "0" } });
+    }
+
+    [Theory]
+    [InlineData(DeploymentCodes.DeployOperation)]
+    [InlineData(DeploymentCodes.UpdateOperation)]
+    public async Task Deploy_AlreadyDeployed_ClosesNothing(string operation)
+    {
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        (await CreateService().DeployAsync("App B")).Status.Should().Be(OperationStatus.Success);
+        var program = await StartProgramAsync("close");
+
+        var report = operation == DeploymentCodes.DeployOperation
+            ? await CreateService().DeployAsync("App B")
+            : await CreateService().UpdateAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.NoChange, Describe(report));
+        program.HasExited.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(DeploymentCodes.DeployOperation)]
+    [InlineData(DeploymentCodes.RollbackOperation)]
+    public async Task Operation_NoRightsToCloseAProgram_FailsBeforeAnyChange(string operation)
+    {
+        await DeployFirstVersionAndFetchTheNextAsync();
+        D.CloseProcesses = ["AppA.exe"];
+        var processes = new Mock<IProcessRunner>(MockBehavior.Strict);
+        processes.Setup(p => p.FindUnclosable(D.CloseProcesses, _install)).Returns(["AppA.exe"]);
+
+        var report = await RunAsync(operation, processes.Object);
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Equal(new OperationMessage(DeploymentCodes.ProcessAccessDenied, "AppA.exe"));
+        AssertFirstVersionUntouched();
+    }
+
+    [Theory]
+    [InlineData(DeploymentCodes.DeployOperation)]
+    [InlineData(DeploymentCodes.RollbackOperation)]
+    public async Task Operation_ProgramStillRunningAfterTheKill_FailsWithoutTouchingServicesOrFiles(string operation)
+    {
+        await DeployFirstVersionAndFetchTheNextAsync();
+        D.CloseProcesses = ["AppA.exe", "AppC.exe"];
+        var processes = ClosingProcesses();
+        processes
+            .Setup(p => p.CloseAsync(D.CloseProcesses, _install, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessCloseResult(1, 0, [], ["AppC.exe"]));
+
+        var report = await RunAsync(operation, processes.Object);
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Equal(new OperationMessage(DeploymentCodes.ProcessNotClosed, "AppC.exe"));
+        CloseStep(report).Should().BeEquivalentTo(new { Result = StepResult.Failed, Arguments = new[] { "AppA.exe", "AppC.exe", "1", "0" } });
+        AssertFirstVersionUntouched();
+    }
+
+    [Fact]
+    public async Task Deploy_UnexpectedErrorWhileClosingAProgram_FailsWithoutTouchingServicesOrFiles()
+    {
+        await DeployFirstVersionAndFetchTheNextAsync();
+        D.CloseProcesses = ["AppA.exe"];
+        var processes = ClosingProcesses();
+        processes
+            .Setup(p => p.CloseAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("unexpected process error"));
+
+        var report = await RunAsync(DeploymentCodes.DeployOperation, processes.Object);
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Equal(new OperationMessage(DeploymentCodes.UnexpectedError, "unexpected process error"));
+        CloseStep(report).Arguments.Should().Equal("AppA.exe", "0", "0");
+        AssertFirstVersionUntouched();
+    }
+
+    [Fact]
+    public async Task Deploy_ProgramsCannotBeCheckedAfterClosing_FailsAndStillReportsWhatWasClosed()
+    {
+        await DeployFirstVersionAndFetchTheNextAsync();
+        D.CloseProcesses = ["AppA.exe"];
+        var processes = ClosingProcesses();
+        processes
+            .Setup(p => p.CloseAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessCloseResult(1, 0, [], [], "the list cannot be read"));
+
+        var report = await RunAsync(DeploymentCodes.DeployOperation, processes.Object);
+
+        report.Errors.Should().Equal(new OperationMessage(DeploymentCodes.UnexpectedError, "the list cannot be read"));
+        CloseStep(report).Should().BeEquivalentTo(new { Result = StepResult.Failed, Arguments = new[] { "AppA.exe", "1", "0" } });
+        AssertFirstVersionUntouched();
+    }
+
+    [Fact]
+    public async Task Rollback_ProgramOfTheInstallationIsRunning_ClosesItAndRestoresTheFiles()
+    {
+        await DeployFirstVersionAndFetchTheNextAsync();
+        var program = await StartProgramAsync("close");
+
+        var report = await CreateService().RollbackAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Success, Describe(report));
+        program.HasExited.Should().BeTrue();
+        report.Steps.Select(s => s.Code).Should().ContainInOrder(DeploymentCodes.StepCloseProcesses, DeploymentCodes.StepStopService);
+        File.ReadAllText(Path.Combine(_install, "app.dll")).Should().Be("v0");
+    }
+
     // ---- S17 copy failure and automatic rollback ----------------------------------------------------
 
     [Fact]
@@ -1465,6 +1630,55 @@ public class DeploymentServiceTests : IDisposable
 
     // ---- helpers ------------------------------------------------------------------------------------
 
+    private sealed record RunningProgram(string Name, HelperProcess Process)
+    {
+        public bool HasExited => Process.HasExited;
+    }
+
+    /// <summary>Starts a program with a window from the folder <c>bin</c> of an installation and lists it in <c>closeProcesses</c>.</summary>
+    private async Task<RunningProgram> StartProgramAsync(string onClose, string? installation = null)
+    {
+        var name = $"sc-close-{Guid.NewGuid():N}"[..20];
+        var process = HelperProcess.StartIn(Path.Combine(installation ?? _install, "bin"), name, "window", _app.Path, onClose);
+        _cleanup.Add(process);
+        (await process.ReadLineAsync()).Should().Be("READY");
+        D.CloseProcesses = [name + ".exe"];
+        return new RunningProgram(name, process);
+    }
+
+    private static OperationStep CloseStep(OperationReport report) =>
+        report.Steps.Should().ContainSingle(s => s.Code == DeploymentCodes.StepCloseProcesses).Which;
+
+    /// <summary>Processes that may be closed; the test decides how closing them ends.</summary>
+    private static Mock<IProcessRunner> ClosingProcesses()
+    {
+        var processes = new Mock<IProcessRunner>(MockBehavior.Strict);
+        processes.Setup(p => p.FindUnclosable(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>())).Returns([]);
+        return processes;
+    }
+
+    /// <summary>v0 replaced by v1 (so there is a backup to restore), v2 fetched; the service calls so far are forgotten.</summary>
+    private async Task DeployFirstVersionAndFetchTheNextAsync()
+    {
+        WriteInstall("app.dll", "v0");
+        await PublishAndFetchAsync(("app.dll", "v1"));
+        (await CreateService().DeployAsync("App B")).Status.Should().Be(OperationStatus.Success);
+        await PublishAndFetchAsync(("app.dll", "v2"));
+        _services.ClearCalls();
+    }
+
+    private void AssertFirstVersionUntouched()
+    {
+        Install().Should().BeEquivalentTo(new Dictionary<string, string> { ["app.dll"] = "v1" });
+        _services.Calls.Should().BeEmpty();
+        BackupDirectories().Should().ContainSingle("the one of the first deployment");
+    }
+
+    private Task<OperationReport> RunAsync(string operation, IProcessRunner processes) =>
+        operation == DeploymentCodes.RollbackOperation
+            ? CreateService(processes).RollbackAsync("App B")
+            : CreateService(processes).DeployAsync("App B");
+
     private DeploymentService CreateService(IProcessRunner? processes = null, IDeployStateStore? state = null)
     {
         var configuration = new Mock<IMergedConfigurationService>();
@@ -1480,7 +1694,7 @@ public class DeploymentServiceTests : IDisposable
         var fetch = new PackageFetchService(configuration.Object, _lock, _state, log, _app.FileSystem, _time);
         return new DeploymentService(
             configuration.Object, _lock, state ?? _state, log, fetch, _services, processes ?? new ProcessRunner(), _endpoints.Object, _time,
-            new DeploymentOptions { KillGracePeriod = TimeSpan.FromSeconds(5), VerifyRetryInterval = TimeSpan.FromMilliseconds(100) });
+            new DeploymentOptions { CloseTimeout = TimeSpan.FromSeconds(5), KillGracePeriod = TimeSpan.FromSeconds(5), VerifyRetryInterval = TimeSpan.FromMilliseconds(100) });
     }
 
     /// <summary>What the "Deploy" confirmation of the UI passes as the confirmed package, read from the state now.</summary>

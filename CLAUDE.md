@@ -80,7 +80,8 @@ Build settings live in `Directory.Build.props` (`net10.0`, `Nullable` and `Impli
 ### Operations: fetch, deploy, update, rollback
 
 - `Infrastructure/Operations`: `PackageFetchService`, `DeploymentService`, `IOperationLock` (`FileOperationLock`, lock files in `locks\`, which keep the window and `--mcp` processes from running the same operation twice), `IDeployStateStore` (`JsonDeployStateStore`, the only code that reads or writes `deploy-state.json`) and `IOperationLog` (`FileOperationLog`, daily files in `logs\`).
-- Operations return an `OperationReport` with codes and arguments, never texts, and put errors in the report instead of throwing. Cancellation is honoured only until services are stopped; from then on a deployment always ends in a state where the files, the services and the deploy state agree with the report.
+- Operations return an `OperationReport` with codes and arguments, never texts, and put errors in the report instead of throwing. Cancellation is honoured only until programs are closed (`closeProcesses`) and services stopped; from then on a deployment always ends in a state where the files, the services and the deploy state agree with the report.
+- `IProcessRunner.CloseAsync` closes programs of one installation only: `InstalledProcess` compares the resolved path of the executable with the install directory, and a process it cannot inspect or end is an error, never skipped.
 - Codes are constants in `OperationCodes`, `PackageFetchCodes` and `DeploymentCodes` (Domain) and `McpCodes` (Mcp).
 
 ### Texts and resources
@@ -118,7 +119,7 @@ Build settings live in `Directory.Build.props` (`net10.0`, `Nullable` and `Impli
 - xUnit, Moq and FluentAssertions. UI tests use `Avalonia.Headless.XUnit` (`[AvaloniaFact]` where a dispatcher is needed) and `FakeTimeProvider` from `Microsoft.Extensions.TimeProvider.Testing`.
 - Every change comes with tests, and `dotnet test ServicesChecker.sln` passes before a commit. Test names follow `Subject_Condition_ExpectedResult`.
 - Tests marked `Skip = "..."` are skipped everywhere, locally as well as in CI: most of `WindowsServiceManagerTests` and `DockerContainerManagerTests` (they need real services, Docker or administrator rights), the `CurrentTheme` tests in `MainWindowViewModelTests` (Avalonia dispatcher) and one cancellation test in `RestEndpointCheckerTests`.
-- Cross-process tests (locks, deploy state, operation log, processes to kill) start `ServicesChecker.TestHelper`; its `Program.cs` lists the commands. `Mcp.Tests/Integration` starts the built `ServicesChecker.exe --mcp`, which is why that project builds the UI project without referencing its assembly.
+- Cross-process tests (locks, deploy state, operation log, processes to close or kill) start `ServicesChecker.TestHelper`; its `Program.cs` lists the commands. `Mcp.Tests/Integration` starts the built `ServicesChecker.exe --mcp`, which is why that project builds the UI project without referencing its assembly.
 - Acceptance scenarios run on the real service registration with configuration files in a temporary directory: `ScenarioE2ETests` (Infrastructure), `ScenarioUiTests` (UI) and `McpScenarioTests` (MCP).
 
 ## Documentation
