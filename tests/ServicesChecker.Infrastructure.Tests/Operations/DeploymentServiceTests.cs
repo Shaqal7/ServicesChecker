@@ -637,6 +637,23 @@ public class DeploymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Deploy_ProgramsCannotBeCheckedAfterClosing_FailsAndStillReportsWhatWasClosed()
+    {
+        await DeployFirstVersionAndFetchTheNextAsync();
+        D.CloseProcesses = ["AppA.exe"];
+        var processes = ClosingProcesses();
+        processes
+            .Setup(p => p.CloseAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessCloseResult(1, 0, [], [], "the list cannot be read"));
+
+        var report = await RunAsync(DeploymentCodes.DeployOperation, processes.Object);
+
+        report.Errors.Should().Equal(new OperationMessage(DeploymentCodes.UnexpectedError, "the list cannot be read"));
+        CloseStep(report).Should().BeEquivalentTo(new { Result = StepResult.Failed, Arguments = new[] { "AppA.exe", "1", "0" } });
+        AssertFirstVersionUntouched();
+    }
+
+    [Fact]
     public async Task Rollback_ProgramOfTheInstallationIsRunning_ClosesItAndRestoresTheFiles()
     {
         await DeployFirstVersionAndFetchTheNextAsync();

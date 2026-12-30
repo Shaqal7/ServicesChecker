@@ -47,13 +47,25 @@ internal sealed class InstalledProcess : IDisposable
                 var processName = ProcessNameOf(name);
                 if (processName.Length == 0)
                     continue;
-                foreach (var process in Process.GetProcessesByName(processName))
+                var opened = new List<InstalledProcess>();
+                foreach (var id in IdsOf(processName))
                 {
-                    using (process)
+                    if (id != Environment.ProcessId && Open(id, name, folders) is { } installed)
                     {
-                        if (process.Id != Environment.ProcessId && Open(process.Id, name, folders) is { } installed)
-                            found.Add(installed);
+                        found.Add(installed);
+                        opened.Add(installed);
                     }
+                }
+
+                if (opened.Count == 0)
+                    continue;
+
+                // An id may have passed to another program before it was opened; the open handles rule that out now.
+                var current = IdsOf(processName);
+                foreach (var gone in opened.Where(p => !current.Contains(p.Id)))
+                {
+                    found.Remove(gone);
+                    gone.Dispose();
                 }
             }
 
@@ -90,49 +102,81 @@ internal sealed class InstalledProcess : IDisposable
         }
     }
 
-    /// <summary>Ends the process, but not its children. The result shows in <see cref="HasExited"/>.</summary>
-    public void Kill()
+    /// <summary>
+    /// Tells the process, but not its children, to end; <see cref="HasExited"/> says when it has. False when Windows
+    /// refused, also because the process is ending already.
+    /// </summary>
+    public bool Kill()
     {
-        if (_handle is not null && !NativeMethods.TerminateProcess(_handle, 1))
-        {
-            // Also the answer for a process that is already ending.
-            Trace.WriteLine($"ServicesChecker: cannot kill process {Name} ({Id}): {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
-        }
+        if (_handle is null)
+            return false;
+        if (NativeMethods.TerminateProcess(_handle, 1))
+            return true;
+        Trace.WriteLine($"ServicesChecker: cannot kill process {Name} ({Id}): {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+        return false;
     }
 
     public void Dispose() => _handle?.Dispose();
 
-    /// <summary>The process when it runs from one of the folders or cannot be inspected; null when it does not or has ended.</summary>
+    private static HashSet<int> IdsOf(string processName)
+    {
+        var ids = new HashSet<int>();
+        foreach (var process in Process.GetProcessesByName(processName))
+        {
+            using (process)
+                ids.Add(process.Id);
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// The process when it runs from one of the folders or cannot be inspected; null when it does not or is gone. One
+    /// that is ending still holds its files, so it is returned too, with a handle that is enough to wait for it.
+    /// </summary>
     private static InstalledProcess? Open(int id, string name, string[] folders)
     {
-        // This right is granted for an elevated process of the same user too, unlike the ones Process.MainModule needs:
+        // These rights are granted for an elevated process of the same user too, unlike the ones Process.MainModule needs:
         // a program elevated in another folder is recognised, and left alone, without administrator rights.
-        using var query = NativeMethods.OpenProcess(NativeMethods.QueryLimitedInformation, false, id);
+        const uint inspect = NativeMethods.QueryLimitedInformation | NativeMethods.Synchronize;
+        var query = NativeMethods.OpenProcess(inspect, false, id);
         if (query.IsInvalid)
         {
-            return Marshal.GetLastPInvokeError() == NativeMethods.ErrorInvalidParameter
+            var error = Marshal.GetLastPInvokeError();
+            query.Dispose();
+            return error == NativeMethods.ErrorInvalidParameter
                 ? null // no process with this id any more
                 : new InstalledProcess(id, name, null);
         }
 
-        if (HasEnded(query))
+        var path = PathOf(query);
+        if (path is not null && !folders.Any(f => IsUnder(path, f)) && !folders.Any(f => IsUnder(CanonicalPath(path), f)))
+        {
+            query.Dispose();
             return null;
-        if (PathOf(query) is not { } path)
-            return HasEnded(query) ? null : new InstalledProcess(id, name, null);
-        if (!folders.Any(f => IsUnder(path, f)) && !folders.Any(f => IsUnder(CanonicalPath(path), f)))
-            return null;
+        }
 
-        var handle = NativeMethods.OpenProcess(
-            NativeMethods.QueryLimitedInformation | NativeMethods.Terminate | NativeMethods.Synchronize, false, id);
-        if (!handle.IsInvalid)
-            return new InstalledProcess(id, name, handle);
+        if (path is not null)
+        {
+            var handle = NativeMethods.OpenProcess(inspect | NativeMethods.Terminate, false, id);
+            if (!handle.IsInvalid)
+            {
+                query.Dispose();
+                return new InstalledProcess(id, name, handle);
+            }
 
-        handle.Dispose();
-        return HasEnded(query) ? null : new InstalledProcess(id, name, null);
+            handle.Dispose();
+        }
+
+        // Windows refuses both for a process that is ending: that is no lack of rights.
+        if (IsEnding(query))
+            return new InstalledProcess(id, name, query);
+        query.Dispose();
+        return new InstalledProcess(id, name, null);
     }
 
-    /// <summary>A process that has ended stays listed while anybody holds a handle to it.</summary>
-    private static bool HasEnded(SafeProcessHandle query) =>
+    /// <summary>Whether the process has its exit code. It releases its files later, when its handle is signaled.</summary>
+    private static bool IsEnding(SafeProcessHandle query) =>
         NativeMethods.GetExitCodeProcess(query, out var exitCode) && exitCode != NativeMethods.StillActive;
 
     private static string? PathOf(SafeProcessHandle query)

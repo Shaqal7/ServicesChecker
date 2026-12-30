@@ -19,8 +19,11 @@ using ServicesChecker.TestHelper;
 //                                              targets <prefix>-0..count-1, print DONE; with <start> (a UTC
 //                                              date and time) the log clock starts there and moves 1 s per reading
 //   wait <appDir>                              print READY and sleep until killed (a process to kill by name)
-//   window <appDir> <close|ignore>             show a window outside the screen, print READY; on a request to close
-//                                              print CLOSING and exit, or print IGNORED and stay
+//   window <appDir> <close|ignore|restart>     show a window outside the screen, print READY; on a request to close
+//                                              print CLOSING and exit (restart: after starting "wait" of the same
+//                                              executable), or print IGNORED and stay
+//   memory <appDir> <megabytes>                fill that much memory, print READY and sleep until killed (a process that
+//                                              takes a moment to end)
 //   exit <appDir> <code> [<line>...]           print every line, then exit with <code>
 //   read-stdin <appDir>                        read standard input to its end, print READ <characters>, exit 0
 //   sleep <appDir> <milliseconds> <marker>     create <marker>.started, sleep, create <marker>.done, print SLEPT,
@@ -135,7 +138,27 @@ switch (args[0])
 
     case "window":
         TestWindow.Run(ignoreClose: args[2] == "ignore");
+        if (args[2] == "restart")
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+            {
+                ArgumentList = { "wait", args[1] },
+                UseShellExecute = false,
+                CreateNoWindow = true
+            })!.Dispose();
+        }
+
         return 0;
+
+    case "memory":
+    {
+        var blocks = Enumerable.Range(0, int.Parse(args[2], CultureInfo.InvariantCulture)).Select(_ => new byte[1024 * 1024]).ToList();
+        blocks.ForEach(b => Array.Fill(b, (byte)1));
+        Console.WriteLine("READY");
+        Thread.Sleep(Timeout.Infinite);
+        GC.KeepAlive(blocks);
+        return 0;
+    }
 
     case "exit":
         foreach (var line in args.Skip(3))

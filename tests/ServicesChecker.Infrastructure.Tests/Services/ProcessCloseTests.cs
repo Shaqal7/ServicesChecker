@@ -107,6 +107,51 @@ public class ProcessCloseTests : IDisposable
     }
 
     [Fact]
+    public async Task CloseAsync_OneOfTheProgramsMayNotBeClosed_ClosesNone()
+    {
+        // services.exe is a protected process, so nothing here can end it; the root of its drive holds both processes.
+        var process = await StartAsync(_install, "window", "close");
+
+        var result = await _runner.CloseAsync([_name, "services.exe"], Path.GetPathRoot(Environment.SystemDirectory)!, LongTimeout);
+
+        result.Should().BeEquivalentTo(new ProcessCloseResult(0, 0, ["services.exe"], []));
+        result.Succeeded.Should().BeFalse();
+        process.HasExited.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CloseAsync_ProgramStartsAgainWhenItIsClosed_IsReportedAsStillRunning()
+    {
+        await StartAsync(_install, "window", "restart");
+        try
+        {
+            var result = await _runner.CloseAsync([_name], _install, LongTimeout);
+
+            result.Should().BeEquivalentTo(new ProcessCloseResult(1, 0, [], [_name]));
+            result.Succeeded.Should().BeFalse();
+        }
+        finally
+        {
+            await _runner.KillByNameAsync(_name);
+        }
+    }
+
+    [Fact]
+    public async Task CloseAsync_ProgramThatIsAlreadyEnding_IsWaitedForUntilItReleasesItsFiles()
+    {
+        // Windows sets the exit code first and releases the files at the end; freeing much memory in between takes time.
+        var process = await StartAsync(_install, "memory", "1000");
+        using var own = Process.GetProcessById(process.Id);
+        own.Kill();
+
+        var result = await _runner.CloseAsync([_name], _install, LongTimeout);
+
+        result.Succeeded.Should().BeTrue();
+        result.Killed.Should().Be(0, "it was ending before it was looked up");
+        own.WaitForExit(0).Should().BeTrue("a program that still holds its files is not closed yet");
+    }
+
+    [Fact]
     public async Task CloseAsync_NothingRunning_ClosesNothing()
     {
         Expect(await _runner.CloseAsync([_name], _install, LongTimeout), closed: 0, killed: 0);

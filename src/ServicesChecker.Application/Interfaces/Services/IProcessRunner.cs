@@ -43,10 +43,11 @@ public interface IProcessRunner
 /// <param name="Killed">Number of processes killed.</param>
 /// <param name="AccessDenied">Names as in <see cref="IProcessRunner.FindUnclosable"/>.</param>
 /// <param name="StillRunning">Names of processes that run from the folder afterwards (not ended, or started again).</param>
+/// <param name="Error">Why the processes could not be checked afterwards; null when they were.</param>
 public sealed record ProcessCloseResult(
-    int Closed, int Killed, IReadOnlyList<string> AccessDenied, IReadOnlyList<string> StillRunning)
+    int Closed, int Killed, IReadOnlyList<string> AccessDenied, IReadOnlyList<string> StillRunning, string? Error = null)
 {
-    public bool Succeeded => AccessDenied.Count == 0 && StillRunning.Count == 0;
+    public bool Succeeded => AccessDenied.Count == 0 && StillRunning.Count == 0 && Error is null;
 }
 
 /// <summary>

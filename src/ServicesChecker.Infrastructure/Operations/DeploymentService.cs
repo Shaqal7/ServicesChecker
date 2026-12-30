@@ -535,7 +535,7 @@ public sealed class DeploymentService : IDeploymentService
             return true;
 
         run.Begin(DeploymentCodes.StepCloseProcesses, [.. deployment.CloseProcesses]);
-        var result = new ProcessCloseResult(0, 0, [], []);
+        ProcessCloseResult result;
         try
         {
             result = await _processes.CloseAsync(
@@ -543,9 +543,7 @@ public sealed class DeploymentService : IDeploymentService
         }
         catch (Exception ex)
         {
-            Finish(StepResult.Failed);
-            run.Fail(DeploymentCodes.UnexpectedError, ex.Message);
-            return false;
+            result = new ProcessCloseResult(0, 0, [], [], ex.Message);
         }
 
         if (!result.Succeeded)
@@ -553,7 +551,8 @@ public sealed class DeploymentService : IDeploymentService
             Finish(StepResult.Failed);
             run.Fail([
                 .. result.AccessDenied.Select(name => new OperationMessage(DeploymentCodes.ProcessAccessDenied, name)),
-                .. result.StillRunning.Select(name => new OperationMessage(DeploymentCodes.ProcessNotClosed, name))
+                .. result.StillRunning.Select(name => new OperationMessage(DeploymentCodes.ProcessNotClosed, name)),
+                .. result.Error is { } error ? new[] { new OperationMessage(DeploymentCodes.UnexpectedError, error) } : []
             ]);
             return false;
         }

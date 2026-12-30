@@ -94,11 +94,12 @@ public sealed class ProcessRunner : IProcessRunner
                 await WaitForExitAsync(processes, closeTimeout, cancellationToken);
 
             var remaining = processes.Where(p => !p.HasExited).ToList();
-            closed = processes.Count - remaining.Count;
-            remaining.ForEach(p => p.Kill());
+            var terminated = remaining.Where(p => p.Kill()).ToHashSet();
             await WaitForExitAsync(remaining, ExitWait, cancellationToken);
-            killed = remaining.Count(p => p.HasExited);
-            notEnded = remaining.Where(p => !p.HasExited).Select(p => p.Name).ToList();
+            var ended = processes.Where(p => p.HasExited).ToList();
+            killed = ended.Count(terminated.Contains);
+            closed = ended.Count - killed;
+            notEnded = processes.Except(ended).Select(p => p.Name).ToList();
         }
         finally
         {
@@ -106,7 +107,17 @@ public sealed class ProcessRunner : IProcessRunner
         }
 
         // Looked up again: a process may have been started in the meantime.
-        var left = InstalledProcess.Find(processNames, directory);
+        List<InstalledProcess> left;
+        try
+        {
+            left = InstalledProcess.Find(processNames, directory);
+        }
+        catch (Exception ex)
+        {
+            // The programs closed so far still belong in the report.
+            return new ProcessCloseResult(closed, killed, [], notEnded.Distinct().ToList(), ex.Message);
+        }
+
         try
         {
             var running = notEnded.Concat(left.Where(p => p.CanClose).Select(p => p.Name)).Distinct().ToList();
