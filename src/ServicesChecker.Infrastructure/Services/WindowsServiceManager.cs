@@ -57,7 +57,7 @@ public class WindowsServiceManager : IWindowsServiceManager
                 service.Status != ServiceControllerStatus.StopPending)
             {
                 // Not waited for here, but a later TryStopAsync of the stopped service does.
-                _processes.Track(serviceName, RunningDependents(service));
+                _processes.Track(serviceName, RunningDependents(serviceName));
                 service.Stop();
                 service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(TimeoutSeconds));
             }
@@ -194,7 +194,7 @@ public class WindowsServiceManager : IWindowsServiceManager
                 return stop ? WaitForProcess() : ServiceControlResult.Success;
 
             if (stop)
-                _processes.Track(serviceName, RunningDependents(service));
+                _processes.Track(serviceName, RunningDependents(serviceName));
 
             // A stop or start already in progress is only waited for.
             if (stop && status != ServiceControllerStatus.StopPending)
@@ -228,8 +228,11 @@ public class WindowsServiceManager : IWindowsServiceManager
 
     /// <summary>Names of the services that <see cref="ServiceController.Stop()"/> stops before this one, also indirect ones.</summary>
     [SupportedOSPlatform("windows")]
-    private static List<string> RunningDependents(ServiceController service)
+    private static List<string> RunningDependents(string serviceName)
     {
+        // Not the controller that stops the service: it keeps the dependent ones it returned and stops them later,
+        // which fails when they are disposed here.
+        using var service = new ServiceController(serviceName);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Add(service);
         return [.. names];
