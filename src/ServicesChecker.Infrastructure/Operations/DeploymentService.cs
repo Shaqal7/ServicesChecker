@@ -11,8 +11,9 @@ namespace ServicesChecker.Infrastructure.Operations;
 /// <para>
 /// Order of a deployment: (1) locks <c>deployment:</c> and <c>source:</c>; (2) validation of everything, a pending
 /// latest backup refuses; (3) same identity as the last successful deployment, still installed by a successful run →
-/// <c>NoChange</c>; (4) file list, empty → failure; (5) services stopped in order (kill and a grace period after a
-/// timeout), a failure (also an unexpected error) starts again what this run stopped; (6) backup written completely and registered as pending before the first write to the installation
+/// <c>NoChange</c>; (4) file list, empty → failure; (5) programs of <c>closeProcesses</c> running from the install
+/// directory closed (killed after a timeout), a failure ends the run; then services stopped in order (kill and a grace
+/// period after a timeout), a failure (also an unexpected error) starts again what this run stopped; (6) backup written completely and registered as pending before the first write to the installation
 /// (reused when the previous run of the same package failed in its command); (7) overlay copy and removal of files of
 /// the previous manifest gone from the package; (8) compared files; a failure in 7 or 8 restores from the backup
 /// (<c>RolledBack</c>), a failed restore leaves services stopped and the backup pending; (9) manifest, installed
@@ -120,7 +121,7 @@ public sealed class DeploymentService : IDeploymentService
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Only possible before services are stopped: later steps do not take the token.
+            // Only possible before programs are closed and services stopped: later steps do not take the token.
             run.Fail(DeploymentCodes.Cancelled);
         }
         catch (Exception ex)
@@ -210,6 +211,7 @@ public sealed class DeploymentService : IDeploymentService
 
         var errors = new List<OperationMessage>();
         ValidateInstallDir(deployment, errors);
+        ValidateProcesses(deployment, errors);
         await ValidateServicesAsync(deployment, errors, cancellationToken);
         read.Deployments.TryGetValue(deployment.Name, out var state);
         var record = state?.Backups.LastOrDefault();
@@ -232,7 +234,7 @@ public sealed class DeploymentService : IDeploymentService
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (await StopServicesAsync(run, deployment) is null)
+        if (!await CloseProcessesAsync(run, deployment) || await StopServicesAsync(run, deployment) is null)
             return;
 
         // No cancellation from here on: the operation must finish consistently.
@@ -264,6 +266,7 @@ public sealed class DeploymentService : IDeploymentService
         ValidateInstallDir(deployment, errors);
         if (!Directory.Exists(target.PackageFolder))
             errors.Add(new OperationMessage(DeploymentCodes.SourceNotFetched, target.Source!.Name));
+        ValidateProcesses(deployment, errors);
         await ValidateServicesAsync(deployment, errors, cancellationToken);
         if (deployment.PostDeploy is { } post && (!Path.IsPathFullyQualified(post.Command) || !File.Exists(post.Command)))
             errors.Add(new OperationMessage(DeploymentCodes.PostDeployCommandNotFound, post.Command));
@@ -316,7 +319,9 @@ public sealed class DeploymentService : IDeploymentService
         // The last point where cancellation is honoured.
         cancellationToken.ThrowIfCancellationRequested();
 
-        // (5) services.
+        // (5) programs, then services.
+        if (!await CloseProcessesAsync(run, deployment))
+            return;
         var stopped = await StopServicesAsync(run, deployment);
         if (stopped is null)
             return;
@@ -471,6 +476,15 @@ public sealed class DeploymentService : IDeploymentService
             errors.Add(new OperationMessage(DeploymentCodes.InstallDirNotFound, deployment.InstallDir));
     }
 
+    /// <summary>Programs to close that this process has no rights to close; a missing install directory is an error already.</summary>
+    private void ValidateProcesses(Deployment deployment, List<OperationMessage> errors)
+    {
+        if (deployment.CloseProcesses.Count == 0 || !Directory.Exists(deployment.InstallDir))
+            return;
+        errors.AddRange(_processes.FindUnclosable(deployment.CloseProcesses, deployment.InstallDir)
+            .Select(name => new OperationMessage(DeploymentCodes.ProcessAccessDenied, name)));
+    }
+
     private async Task ValidateServicesAsync(Deployment deployment, List<OperationMessage> errors, CancellationToken cancellationToken)
     {
         foreach (var service in deployment.StopServices)
@@ -509,7 +523,46 @@ public sealed class DeploymentService : IDeploymentService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    // ---- services --------------------------------------------------------------------------------------------
+    // ---- programs and services -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Closes the programs of <c>closeProcesses</c> that run from the install directory. False after a failure, when
+    /// nothing but the programs was touched. They are not started again, whatever the operation ends with.
+    /// </summary>
+    private async Task<bool> CloseProcessesAsync(OperationRun run, Deployment deployment)
+    {
+        if (deployment.CloseProcesses.Count == 0)
+            return true;
+
+        run.Begin(DeploymentCodes.StepCloseProcesses, [.. deployment.CloseProcesses]);
+        ProcessCloseResult result;
+        try
+        {
+            result = await _processes.CloseAsync(
+                deployment.CloseProcesses, deployment.InstallDir, _options.CloseTimeout, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            result = new ProcessCloseResult(0, 0, [], [], ex.Message);
+        }
+
+        if (!result.Succeeded)
+        {
+            Finish(StepResult.Failed);
+            run.Fail([
+                .. result.AccessDenied.Select(name => new OperationMessage(DeploymentCodes.ProcessAccessDenied, name)),
+                .. result.StillRunning.Select(name => new OperationMessage(DeploymentCodes.ProcessNotClosed, name)),
+                .. result.Error is { } error ? new[] { new OperationMessage(DeploymentCodes.UnexpectedError, error) } : []
+            ]);
+            return false;
+        }
+
+        Finish(result.Closed + result.Killed > 0 ? StepResult.Success : StepResult.Skipped);
+        return true;
+
+        void Finish(StepResult step) =>
+            run.Finish(step, [.. deployment.CloseProcesses, Count(result.Closed), Count(result.Killed)]);
+    }
 
     /// <summary>
     /// Stops the services in order; after a timeout kills the processes of <c>killOnStopTimeout</c> and waits the grace

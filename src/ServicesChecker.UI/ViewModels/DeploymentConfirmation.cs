@@ -7,7 +7,7 @@ using ServicesChecker.UI.Resources;
 namespace ServicesChecker.UI.ViewModels;
 
 /// <summary>
-/// What the user confirms before an operation that stops services. The configured and package values in its texts
+/// What the user confirms before an operation that closes programs and stops services. The configured and package values in its texts
 /// are written through <see cref="DisplayText.Escape"/>, so the user reads what the operation will use.
 /// </summary>
 public sealed class DeploymentConfirmation
@@ -28,6 +28,12 @@ public sealed class DeploymentConfirmation
         Fingerprint = item.Fingerprint;
         Services = [.. item.Configuration.StopServices.Select(Shown)];
         InstallDirText = string.Format(CultureInfo.CurrentCulture, Strings.PackagesConfirmInstallDir, Shown(item.Configuration.InstallDir));
+
+        if (item.Configuration.CloseProcesses is { Count: > 0 } programs)
+        {
+            CloseText = string.Format(
+                CultureInfo.CurrentCulture, Strings.PackagesConfirmClose, string.Join(", ", programs.Select(Shown)));
+        }
 
         if (item.Configuration.KillOnStopTimeout is { Count: > 0 } processes)
         {
@@ -67,6 +73,7 @@ public sealed class DeploymentConfirmation
     public string? CommandLine { get; }
     public string? CommandText { get; }
     public string InstallDirText { get; }
+    public string? CloseText { get; }
     public string? KillText { get; }
     public string? SourceText { get; }
 

@@ -132,6 +132,15 @@ public class ReportTextsTests
     }
 
     [Fact]
+    public void CloseProcesses_ShowsEveryNameWhileRunningAndTheCountsInTheReport()
+    {
+        ReportTexts.Progress(DeploymentCodes.StepCloseProcesses, ["first", "second"])
+            .Should().Be("Closing programs first, second");
+        ReportTexts.Step(DeploymentCodes.StepCloseProcesses, ["first", "second", "3", "1"])
+            .Should().Be("Close programs first, second (closed: 3, killed: 1; not started again)");
+    }
+
+    [Fact]
     public void Progress_ARestoredFileWithoutATotal_ShowsNoTotal()
     {
         ReportTexts.Progress(DeploymentCodes.ProgressFile, ["a.dll", "3", ""]).Should().Be("File 3: a.dll");

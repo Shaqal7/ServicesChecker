@@ -199,6 +199,7 @@ public class PackagesTabViewModelTests
 
     [Theory]
     [InlineData("installDir")]
+    [InlineData("closeProcesses")]
     [InlineData("killOnStopTimeout")]
     [InlineData("excludeFiles")]
     [InlineData("source")]
@@ -258,6 +259,22 @@ public class PackagesTabViewModelTests
         confirmation.InstallDirText.Should().Contain(@"D:\Apps\App A");
         confirmation.SourceText.Should().Contain(@"\\server\builds\App A");
         confirmation.KillText.Should().Contain("worker");
+        confirmation.CloseText.Should().BeNull("no program is configured to be closed");
+    }
+
+    [Theory]
+    [InlineData("deploy")]
+    [InlineData("update")]
+    [InlineData("rollback")]
+    public async Task Confirmation_NamesTheProgramsToCloseAndWarnsAboutUnsavedWork(string action)
+    {
+        var tab = await ConfirmableTabAsync();
+        ChangeConfiguration("closeProcesses");
+        await tab.RefreshCommand.ExecuteAsync(null);
+
+        await ExecuteAsync(tab.Deployments.Single(), action);
+
+        tab.Confirmation!.CloseText.Should().Contain("AppA.exe, AppA.Tool.exe").And.Contain("unsaved work");
     }
 
     [Fact]
@@ -355,6 +372,7 @@ public class PackagesTabViewModelTests
                 From = name,
                 InstallDir = "D:\\Apps\\\u202Epp",
                 StopServices = ["Svc\nB"],
+                CloseProcesses = ["viewer\u202E", "editor"],
                 KillOnStopTimeout = ["worker\U000E0041", "host"],
                 PostDeploy = new PostDeployCommand { Command = "D:\\Apps\\run\u2066.exe", Args = "--all\u2028" }
             },
@@ -368,6 +386,7 @@ public class PackagesTabViewModelTests
         confirmation.Title.Should().Contain("App[U+202E]A");
         confirmation.InstallDirText.Should().Contain(@"D:\Apps\[U+202E]pp");
         confirmation.Services.Should().Equal("Svc[U+000A]B");
+        confirmation.CloseText.Should().Contain("viewer[U+202E], editor");
         confirmation.KillText.Should().Contain("worker[U+E0041], host");
         confirmation.CommandText.Should().Contain(@"D:\Apps\run[U+2066].exe --all[U+2028]");
         confirmation.SourceText.Should().Contain(@"\\server\builds[U+200B]\app");
@@ -458,8 +477,10 @@ public class PackagesTabViewModelTests
         tab.HasRunningOperation.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Progress_IsShownAsTheStatusAndCancelEndsWhenServicesAreStopped()
+    [Theory]
+    [InlineData(DeploymentCodes.StepCloseProcesses)]
+    [InlineData(DeploymentCodes.StepStopService)]
+    public async Task Progress_IsShownAsTheStatusAndCancelEndsWhenProgramsAreClosedOrServicesStopped(string step)
     {
         var tab = await DeploymentTabAsync();
         var gate = new TaskCompletionSource<OperationReport>();
@@ -476,10 +497,10 @@ public class PackagesTabViewModelTests
         await Wait.UntilAsync(() => progress is not null);
         deployment.CancelCommand.CanExecute(null).Should().BeTrue();
 
-        progress!.Report(new OperationProgress("App A", DeploymentCodes.StepStopService, ["Svc A"]));
-        await Wait.UntilAsync(() => deployment.StatusText.Contains("Svc A"));
+        progress!.Report(new OperationProgress("App A", step, ["AppA"]));
+        await Wait.UntilAsync(() => deployment.StatusText.Contains("AppA"));
 
-        deployment.CancelCommand.CanExecute(null).Should().BeFalse("cancellation is ignored once services are stopped");
+        deployment.CancelCommand.CanExecute(null).Should().BeFalse("cancellation is ignored from this step on");
 
         gate.SetResult(PackagesTabHarness.Report(DeploymentCodes.DeployOperation, "App A"));
         await run.WaitAsync(TimeSpan.FromSeconds(5));
@@ -560,6 +581,7 @@ public class PackagesTabViewModelTests
                 InstallDir = changed == "installDir" ? @"D:\Other\App A" : deployment.InstallDir,
                 StopServices = deployment.StopServices,
                 PostDeploy = deployment.PostDeploy,
+                CloseProcesses = changed == "closeProcesses" ? ["AppA.exe", "AppA.Tool.exe"] : deployment.CloseProcesses,
                 KillOnStopTimeout = changed == "killOnStopTimeout" ? ["worker"] : deployment.KillOnStopTimeout,
                 ExcludeFiles = changed == "excludeFiles" ? ["app.config"] : deployment.ExcludeFiles
             },

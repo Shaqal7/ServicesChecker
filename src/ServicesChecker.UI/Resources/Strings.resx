@@ -234,6 +234,9 @@
   <data name="PackagesConfirmFetchedPackage" xml:space="preserve">
     <value>Package to deploy: {0}, fetched from {1}</value>
   </data>
+  <data name="PackagesConfirmClose" xml:space="preserve">
+    <value>Programs closed if they run from the installation folder (killed if they do not close in time): {0}. Save your work in them first: unsaved work is lost. They are not started again.</value>
+  </data>
   <data name="PackagesConfirmKill" xml:space="preserve">
     <value>Processes killed if a service does not stop in time: {0}</value>
   </data>
@@ -369,6 +372,12 @@
   <data name="Step_stopService" xml:space="preserve">
     <value>Stop service {0}</value>
   </data>
+  <data name="Step_closeProcesses" xml:space="preserve">
+    <value>Close programs {0} (closed: {1}, killed: {2}; not started again)</value>
+  </data>
+  <data name="Step_closeProcesses_started" xml:space="preserve">
+    <value>Closing programs {0}</value>
+  </data>
   <data name="Step_killProcesses" xml:space="preserve">
     <value>Kill processes {0}</value>
   </data>
@@ -449,6 +458,12 @@
   </data>
   <data name="Message_serviceNotFound" xml:space="preserve">
     <value>Service {0} does not exist.</value>
+  </data>
+  <data name="Message_processAccessDenied" xml:space="preserve">
+    <value>Program {0} is running and Services Checker has no rights to close it. Close it yourself or run Services Checker as administrator.</value>
+  </data>
+  <data name="Message_processNotClosed" xml:space="preserve">
+    <value>Program {0} is still running or was started again. Services and files were not changed.</value>
   </data>
   <data name="Message_adminRightsRequired" xml:space="preserve">
     <value>Administrator rights are required to control service {0}.</value>

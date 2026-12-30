@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ServicesChecker.Domain.Entities;
 using ServicesChecker.Domain.Enums;
+using ServicesChecker.Infrastructure.Services;
 
 namespace ServicesChecker.Infrastructure.Configuration;
 
@@ -58,6 +59,11 @@ public static class ConfigurationValidator
         if (deployment.KeepBackups < 1)
             reasons.Add("keepBackups must be at least 1");
 
+        // A name that can match no process would leave the program running without a word.
+        if (deployment.CloseProcesses.Any(n => string.IsNullOrWhiteSpace(n) || InstalledProcess.ProcessNameOf(n).Length == 0))
+            reasons.Add("closeProcesses must not contain empty process names");
+        else if (deployment.CloseProcesses.Any(n => n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+            reasons.Add("closeProcesses must contain file names, without a folder or wildcards");
         if (deployment.StopServices.Any(string.IsNullOrWhiteSpace))
             reasons.Add("stopServices must not contain empty service names");
         if (deployment.KillOnStopTimeout.Any(string.IsNullOrWhiteSpace))

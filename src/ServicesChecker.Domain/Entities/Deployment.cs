@@ -8,6 +8,8 @@ public class Deployment
     public string Name { get; set; } = string.Empty;
     public string From { get; set; } = string.Empty;
     public string InstallDir { get; set; } = string.Empty;
+    /// <summary>Programs running from <see cref="InstallDir"/> that are closed before the services are stopped.</summary>
+    public List<string> CloseProcesses { get; set; } = [];
     public List<string> StopServices { get; set; } = [];
     public int StopTimeoutSeconds { get; set; } = 120;
     public List<string> KillOnStopTimeout { get; set; } = [];

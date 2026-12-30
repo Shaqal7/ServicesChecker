@@ -26,6 +26,12 @@ public static class DeploymentCodes
     /// <summary>The files to copy and to compare are listed. Recorded arguments: files to copy, files to compare.</summary>
     public const string StepListFiles = "listFiles";
 
+    /// <summary>
+    /// Programs of <c>closeProcesses</c> that run from the install directory are closed. Arguments: process names; when
+    /// recorded, then the number closed and the number killed (skipped: none was running).
+    /// </summary>
+    public const string StepCloseProcesses = "closeProcesses";
+
     /// <summary>A service is stopped. Arguments: service name.</summary>
     public const string StepStopService = "stopService";
 
@@ -103,6 +109,18 @@ public static class DeploymentCodes
     /// </summary>
     public const string PackageUnknown = "packageUnknown";
 
+    /// <summary>
+    /// A program of <c>closeProcesses</c> is running that this process may not close, or may not inspect to tell whether
+    /// it runs from the install directory. Arguments: process name.
+    /// </summary>
+    public const string ProcessAccessDenied = "processAccessDenied";
+
+    /// <summary>
+    /// A program of <c>closeProcesses</c> still runs, or runs again, after it was closed; services and files are
+    /// unchanged. Arguments: process name.
+    /// </summary>
+    public const string ProcessNotClosed = "processNotClosed";
+
     /// <summary>A service of <c>stopServices</c> does not exist. Arguments: service name.</summary>
     public const string ServiceNotFound = "serviceNotFound";
 
@@ -151,7 +169,7 @@ public static class DeploymentCodes
     /// <summary>The backup directory or its description cannot be read; nothing was changed. Arguments: backup directory, reason.</summary>
     public const string BackupUnreadable = "backupUnreadable";
 
-    /// <summary>The operation was cancelled before services were stopped; nothing was changed. No arguments.</summary>
+    /// <summary>The operation was cancelled before programs were closed or services stopped; nothing was changed. No arguments.</summary>
     public const string Cancelled = PackageFetchCodes.Cancelled;
 
     /// <summary>An unexpected error ended the operation. Arguments: reason.</summary>

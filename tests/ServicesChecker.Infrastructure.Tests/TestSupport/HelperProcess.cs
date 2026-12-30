@@ -46,9 +46,28 @@ public sealed class HelperProcess : IDisposable
         return Start(new ProcessStartInfo(copy), arguments, copy);
     }
 
+    /// <summary>
+    /// Starts a copy of the helper named <paramref name="processName"/>.exe in <paramref name="directory"/>, with the
+    /// files it needs: a program that runs from an installation folder. The copy of the executable is deleted on dispose.
+    /// </summary>
+    public static HelperProcess StartIn(string directory, string processName, params string[] arguments)
+    {
+        Directory.CreateDirectory(directory);
+        const string helper = "ServicesChecker.TestHelper";
+        foreach (var file in new[]
+                 {
+                     helper + ".dll", helper + ".runtimeconfig.json", "ServicesChecker.Infrastructure.dll",
+                     "ServicesChecker.Application.dll", "ServicesChecker.Domain.dll"
+                 })
+            File.Copy(Path.Combine(AppContext.BaseDirectory, file), Path.Combine(directory, file), overwrite: true);
+
+        var copy = Path.Combine(directory, processName + ".exe");
+        File.Copy(ExecutablePath, copy, overwrite: true);
+        return Start(new ProcessStartInfo(copy), arguments, copy);
+    }
+
     private static HelperProcess Start(ProcessStartInfo info, string[] arguments, string? copy)
     {
-
         foreach (var argument in arguments)
             info.ArgumentList.Add(argument);
         info.RedirectStandardInput = true;

@@ -174,6 +174,7 @@ public static class Strings
     public static string PackagesConfirmFetchedPackage => Get(nameof(PackagesConfirmFetchedPackage));
 
     /// <summary>Format with arguments: process names.</summary>
+    public static string PackagesConfirmClose => Get(nameof(PackagesConfirmClose));
     public static string PackagesConfirmKill => Get(nameof(PackagesConfirmKill));
 
     public static string PackagesConfirmationOutdated => Get(nameof(PackagesConfirmationOutdated));

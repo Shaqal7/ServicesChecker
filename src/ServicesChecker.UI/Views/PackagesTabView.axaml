@@ -305,7 +305,7 @@
             </Border>
         </Grid>
 
-        <!-- Confirmation before services are stopped; it covers the tab. -->
+        <!-- Confirmation before programs are closed and services stopped; it covers the tab. -->
         <Border Background="#80000000"
                 IsVisible="{Binding Confirmation, Converter={x:Static ObjectConverters.IsNotNull}}">
             <Border Classes="card"
@@ -324,6 +324,10 @@
                                        Classes="detail"
                                        TextWrapping="Wrap"
                                        IsVisible="{Binding Confirmation.SourceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Text="{Binding Confirmation.CloseText}"
+                                       Classes="detail warning"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding Confirmation.CloseText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                             <TextBlock Text="{x:Static res:Strings.PackagesConfirmServices}"
                                        Classes="detail"
                                        IsVisible="{Binding Confirmation.HasServices, FallbackValue=False}"/>
