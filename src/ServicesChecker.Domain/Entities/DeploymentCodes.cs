@@ -130,7 +130,7 @@ public static class DeploymentCodes
     /// <summary>A service could not be controlled for another reason. Arguments: service name, reason.</summary>
     public const string ServiceControlFailed = "serviceControlFailed";
 
-    /// <summary>A service did not stop in time (also after killing processes). Arguments: service name.</summary>
+    /// <summary>A service did not stop, or its process did not end, in time (also after killing processes). Arguments: service name.</summary>
     public const string ServiceStopTimeout = "serviceStopTimeout";
 
     /// <summary>The post-deploy command does not exist or is not absolute. Arguments: command.</summary>

@@ -575,7 +575,7 @@ public sealed class DeploymentService : IDeploymentService
         foreach (var service in deployment.StopServices)
         {
             run.Begin(DeploymentCodes.StepStopService, service);
-            bool wasStopped;
+            var wasStopped = true;
             ServiceControlResult result;
             try
             {
@@ -585,13 +585,15 @@ public sealed class DeploymentService : IDeploymentService
             catch (Exception ex)
             {
                 // Nothing after this point would start the services this run stopped.
-                wasStopped = false;
                 result = new ServiceControlResult(ServiceControlOutcome.Failed, ex.Message);
             }
 
             if (!result.Succeeded)
             {
                 run.Fail(ServiceError(service, result));
+                // The service itself may have stopped, with only its process still running.
+                if (!wasStopped && await IsStoppedAsync(service))
+                    stopped.Add(service);
                 await StartServicesAsync(run, Enumerable.Reverse(stopped), deployment);
                 return null;
             }
@@ -602,6 +604,18 @@ public sealed class DeploymentService : IDeploymentService
         }
 
         return stopped;
+    }
+
+    private async Task<bool> IsStoppedAsync(string service)
+    {
+        try
+        {
+            return await _services.GetStatusAsync(service, CancellationToken.None) == ServiceStatus.Stopped;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private async Task<ServiceControlResult> StopServiceAsync(OperationRun run, string service, Deployment deployment)

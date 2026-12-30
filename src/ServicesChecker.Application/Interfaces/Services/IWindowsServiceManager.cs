@@ -22,9 +22,11 @@ public interface IWindowsServiceManager
     Task<ServiceControlResult> CheckControlAsync(string serviceName, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Stops the service (an already stopped one succeeds at once; a stop in progress is waited for) and waits up to
-    /// <paramref name="timeout"/> for it to stop. Never throws: <see cref="Domain.Enums.ServiceControlOutcome.Timeout"/>
-    /// when it is still running, <see cref="Domain.Enums.ServiceControlOutcome.AccessDenied"/> without rights.
+    /// Stops the service (a stop in progress is waited for) and waits up to <paramref name="timeout"/> until it has
+    /// stopped and its process has ended, so that its files are free. For an already stopped service only a process left
+    /// by a stop through this manager is waited for; a process shared with other services never is. Never throws:
+    /// <see cref="Domain.Enums.ServiceControlOutcome.Timeout"/> when the service or its process is still running,
+    /// <see cref="Domain.Enums.ServiceControlOutcome.AccessDenied"/> without rights.
     /// </summary>
     Task<ServiceControlResult> TryStopAsync(string serviceName, TimeSpan timeout, CancellationToken cancellationToken = default);
 
