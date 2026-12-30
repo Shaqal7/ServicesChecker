@@ -31,7 +31,7 @@ public class ServiceProcessesTests : IDisposable
     public async Task WaitForExit_ProcessRuns_TimesOutUntilTheProcessEnds()
     {
         var process = await StartAsync();
-        _processes.Track("Svc A", process.Id);
+        _processes.Track(["Svc A"], process.Id);
 
         _processes.WaitForExit("Svc A", ShortTimeout).Should().BeFalse();
         _processes.WaitForExit("svc a", ShortTimeout).Should().BeFalse("the process is remembered until it has ended");
@@ -48,14 +48,28 @@ public class ServiceProcessesTests : IDisposable
     {
         var old = await StartAsync();
         var current = await StartAsync();
-        _processes.Track("Svc A", old.Id);
-        _processes.Track("Svc A", current.Id);
+        _processes.Track(["Svc A"], old.Id);
+        _processes.Track(["Svc A"], current.Id);
 
         await current.KillAsync();
         _processes.WaitForExit("Svc A", ShortTimeout).Should().BeFalse();
 
         await old.KillAsync();
         _processes.WaitForExit("Svc A", LongTimeout).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task WaitForExit_ProcessOfADependentService_IsWaitedForUnderBothNames()
+    {
+        var process = await StartAsync();
+        _processes.Track(["Svc A", "Svc B"], process.Id);
+
+        _processes.WaitForExit("Svc A", ShortTimeout).Should().BeFalse();
+        _processes.WaitForExit("Svc B", ShortTimeout).Should().BeFalse();
+
+        await process.KillAsync();
+        _processes.WaitForExit("Svc A", LongTimeout).Should().BeTrue();
+        _processes.WaitForExit("Svc B", LongTimeout).Should().BeTrue();
     }
 
     private async Task<HelperProcess> StartAsync()

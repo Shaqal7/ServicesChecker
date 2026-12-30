@@ -99,7 +99,7 @@ Build settings live in `Directory.Build.props` (`net10.0`, `Nullable` and `Impli
 
 ### Windows specifics
 
-- `WindowsServiceManager` uses `ServiceController` (Windows-only, guarded with `OperatingSystem.IsWindows()`). Starting and stopping return a `ServiceControlResult` with a `ServiceControlOutcome` (`AccessDenied`, `NotFound`, `Timeout`, ...) instead of throwing. Windows reports a service as stopped before its process has released its files, so `TryStopAsync` also waits for the process (`ServiceProcesses`).
+- `WindowsServiceManager` uses `ServiceController` (Windows-only, guarded with `OperatingSystem.IsWindows()`). Starting and stopping return a `ServiceControlResult` with a `ServiceControlOutcome` (`AccessDenied`, `NotFound`, `Timeout`, ...) instead of throwing. Windows reports a service as stopped before its process has released its files, so `TryStopAsync` also waits for the process, and for those of the dependent services Windows stops with it (`ServiceProcesses`).
 - `app.manifest` requests `asInvoker`: controlling services works only when the application, or the MCP client that starts `--mcp`, runs as administrator.
 - `RestEndpointChecker` accepts any server certificate, so endpoints with self-signed certificates can be checked.
 

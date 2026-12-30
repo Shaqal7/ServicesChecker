@@ -17,29 +17,40 @@ internal sealed class ServiceProcesses
     /// Remembers the process the service runs in, until it has ended. Does nothing when the service does not run,
     /// shares its process with other services (which may keep it running), or its process may not be opened.
     /// </summary>
-    public void Track(string serviceName)
+    /// <param name="dependentServices">
+    /// Services that Windows stops with this one: their processes are remembered for them and for this service.
+    /// </param>
+    public void Track(string serviceName, params IReadOnlyList<string> dependentServices)
     {
         if (OwnProcessOf(serviceName) is { } processId)
-            Track(serviceName, processId);
+            Track([serviceName], processId);
+        foreach (var dependent in dependentServices)
+        {
+            if (OwnProcessOf(dependent) is { } dependentId)
+                Track([serviceName, dependent], dependentId);
+        }
     }
 
-    internal void Track(string serviceName, int processId)
+    internal void Track(IReadOnlyList<string> serviceNames, int processId)
     {
         var handle = NativeMethods.OpenProcess(NativeMethods.Synchronize, false, processId);
         if (handle.IsInvalid)
         {
-            Trace.WriteLine($"ServicesChecker: cannot open process {processId} of service {serviceName}: error {Marshal.GetLastPInvokeError()}");
+            Trace.WriteLine($"ServicesChecker: cannot open process {processId} of service {serviceNames[^1]}: error {Marshal.GetLastPInvokeError()}");
             handle.Dispose();
             return;
         }
 
         lock (_processes)
         {
-            if (!_processes.TryGetValue(serviceName, out var handles))
-                _processes[serviceName] = handles = [];
-            // A handle that is no longer needed is left to its finalizer: another caller may be waiting on it.
-            handles.RemoveAll(h => HasExited(h, 0));
-            handles.Add(handle);
+            foreach (var serviceName in serviceNames)
+            {
+                if (!_processes.TryGetValue(serviceName, out var handles))
+                    _processes[serviceName] = handles = [];
+                // A handle that is no longer needed is left to its finalizer: another caller may be waiting on it.
+                handles.RemoveAll(h => HasExited(h, 0));
+                handles.Add(handle);
+            }
         }
     }
 

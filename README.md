@@ -239,7 +239,7 @@ The newest matching package is prepared in `packagesRoot\_staging` and replaces 
 ### Deploying
 
 1. Everything is checked first (folders, programs to close, services, command, rights); on an error nothing changes.
-2. The programs of `closeProcesses` that run from `installDir` or its subfolders are closed, then the services are stopped; the files are touched only when the processes of these services have ended too. A backup of the files about to change is written to `packagesRoot\_backups`.
+2. The programs of `closeProcesses` that run from `installDir` or its subfolders are closed, then the services are stopped; the files are touched only when the processes of these services, and of services that depend on them, have ended too (except a process shared by several services). A backup of the files about to change is written to `packagesRoot\_backups`.
 3. Package files are copied over the installation. Files that an earlier deployment installed and the package no longer contains are moved to the backup. Other local files are not touched. A compared file that is missing is copied.
 4. If copying fails, or the deploy state cannot be saved afterwards, the installation is restored (`RolledBack`).
 5. The `postDeploy` command runs. If it fails or times out, **the services stay stopped**.

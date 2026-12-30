@@ -57,7 +57,7 @@ public class WindowsServiceManager : IWindowsServiceManager
                 service.Status != ServiceControllerStatus.StopPending)
             {
                 // Not waited for here, but a later TryStopAsync of the stopped service does.
-                _processes.Track(serviceName);
+                _processes.Track(serviceName, RunningDependents(service));
                 service.Stop();
                 service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(TimeoutSeconds));
             }
@@ -194,7 +194,7 @@ public class WindowsServiceManager : IWindowsServiceManager
                 return stop ? WaitForProcess() : ServiceControlResult.Success;
 
             if (stop)
-                _processes.Track(serviceName);
+                _processes.Track(serviceName, RunningDependents(service));
 
             // A stop or start already in progress is only waited for.
             if (stop && status != ServiceControllerStatus.StopPending)
@@ -223,7 +223,28 @@ public class WindowsServiceManager : IWindowsServiceManager
         ServiceControlResult WaitForProcess() => _processes.WaitForExit(serviceName, timeout - clock.Elapsed)
             ? ServiceControlResult.Success
             : new ServiceControlResult(ServiceControlOutcome.Timeout,
-                $"the service stopped, but its process did not end within {timeout.TotalSeconds:0.#} s");
+                $"the service stopped, but its process or the one of a dependent service did not end within {timeout.TotalSeconds:0.#} s");
+    }
+
+    /// <summary>Names of the services that <see cref="ServiceController.Stop()"/> stops before this one, also indirect ones.</summary>
+    [SupportedOSPlatform("windows")]
+    private static List<string> RunningDependents(ServiceController service)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Add(service);
+        return [.. names];
+
+        void Add(ServiceController parent)
+        {
+            foreach (var dependent in parent.DependentServices)
+            {
+                using (dependent)
+                {
+                    if (dependent.Status != ServiceControllerStatus.Stopped && names.Add(dependent.ServiceName))
+                        Add(dependent);
+                }
+            }
+        }
     }
 
     private static ServiceControlResult FromWin32Error(int error, string? message = null)
