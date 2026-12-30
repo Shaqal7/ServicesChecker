@@ -10,4 +10,6 @@ Recenzent: `reviewer` (Codex: not run, brak codex CLI na tym komputerze). Zakres
 | 3 | minor | README i opis interfejsu pomijały wyjątki | naprawione |
 | 4 | minor | nieaktualny komentarz w `McpToolOptions` | naprawione |
 
+Wąskie ponowne review `d2ddaa0`: 1 bloker (zwolnione obiekty usług zależnych psuły późniejsze `Stop()`; to samo wykryło CI), naprawiony w `bdbae76` i potwierdzony testami na prawdziwych usługach w CI; README uzupełnione o wszystkie wyjątki.
+
 Znane granice: nie czekamy na proces współdzielony przez kilka usług, na proces, którego nie wolno otworzyć, ani na proces usługi zatrzymanej poza aplikacją tuż przed wdrożeniem.
