@@ -120,7 +120,11 @@ public sealed class ProcessRunner : IProcessRunner
 
         try
         {
-            var running = notEnded.Concat(left.Where(p => p.CanClose).Select(p => p.Name)).Distinct().ToList();
+            // One that began to end since the first lookup may belong to another folder: only a wait tells it from one
+            // that keeps running.
+            if (left.Any(p => p.IsFolderUnknown))
+                await WaitForExitAsync(left.Where(p => p.IsFolderUnknown).ToList(), ExitWait, cancellationToken);
+            var running = notEnded.Concat(left.Where(p => p.CanClose && !p.HasExited).Select(p => p.Name)).Distinct().ToList();
             return new ProcessCloseResult(closed, killed, Unclosable(left), running);
         }
         finally
