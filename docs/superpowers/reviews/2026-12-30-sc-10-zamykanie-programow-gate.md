@@ -106,3 +106,7 @@ Codex: not run (brak codex CLI na tym komputerze)
 ## Wąskie review poprawki (`d22231d`)
 
 Werdykt: bez blokerów, jedna uwaga MINOR (M1, CONFIRMED), naprawiona: kończący się program o tej samej nazwie z innej instalacji był wliczany do zamkniętych, bo Windows nie podaje już jego ścieżki. Nadal jest oczekiwany (do 10 s), ale nie jest liczony; test `CloseAsync_ProgramOfAnotherInstallationIsEnding_IsNotCountedAsClosed`, czerwony na starym kodzie. Gdyby taki proces zawisł przy kończeniu, wdrożenie zakończy się błędem `processNotClosed` przed zmianami w usługach i plikach; zostaje tak celowo, bo jego folderu nie da się ustalić.
+
+## Błąd znaleziony przez CI po scaleniu
+
+Test `CloseAsync_ProgramOfAnotherInstallationIsEnding_IsNotCountedAsClosed` padł raz na CI gałęzi `develop`. Przyczyna w kodzie, nie w teście: program z innego folderu, który zaczął się kończyć między pierwszym a drugim wyszukaniem, był przy drugim uznany za nadal działający (fałszywe `processNotClosed` przed zmianami). Sonda: 5 fałszywych błędów na 237 wywołań przed poprawką, 0 na 230 po niej. Drugie wyszukanie czeka teraz na taki proces (do 10 s) i pomija procesy już zakończone. Bez kolejnego review (limit metody).
