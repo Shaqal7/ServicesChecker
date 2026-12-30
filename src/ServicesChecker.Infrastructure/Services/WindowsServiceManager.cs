@@ -12,6 +12,7 @@ namespace ServicesChecker.Infrastructure.Services;
 public class WindowsServiceManager : IWindowsServiceManager
 {
     private const int TimeoutSeconds = 30;
+    private readonly ServiceProcesses _processes = new();
 
     public Task<ServiceStatus> GetStatusAsync(string serviceName, CancellationToken cancellationToken = default)
     {
@@ -55,6 +56,8 @@ public class WindowsServiceManager : IWindowsServiceManager
             if (service.Status != ServiceControllerStatus.Stopped &&
                 service.Status != ServiceControllerStatus.StopPending)
             {
+                // Not waited for here, but a later TryStopAsync of the stopped service does.
+                _processes.Track(serviceName, RunningDependents(serviceName));
                 service.Stop();
                 service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(TimeoutSeconds));
             }
@@ -179,15 +182,19 @@ public class WindowsServiceManager : IWindowsServiceManager
         new(ServiceControlOutcome.Failed, "Windows services are available only on Windows");
 
     [SupportedOSPlatform("windows")]
-    private static ServiceControlResult Control(string serviceName, TimeSpan timeout, bool stop)
+    private ServiceControlResult Control(string serviceName, TimeSpan timeout, bool stop)
     {
+        var clock = Stopwatch.StartNew();
         var wanted = stop ? ServiceControllerStatus.Stopped : ServiceControllerStatus.Running;
         try
         {
             using var service = new ServiceController(serviceName);
             var status = service.Status;
             if (status == wanted)
-                return ServiceControlResult.Success;
+                return stop ? WaitForProcess() : ServiceControlResult.Success;
+
+            if (stop)
+                _processes.Track(serviceName, RunningDependents(serviceName));
 
             // A stop or start already in progress is only waited for.
             if (stop && status != ServiceControllerStatus.StopPending)
@@ -196,7 +203,7 @@ public class WindowsServiceManager : IWindowsServiceManager
                 service.Start();
 
             service.WaitForStatus(wanted, timeout);
-            return ServiceControlResult.Success;
+            return stop ? WaitForProcess() : ServiceControlResult.Success;
         }
         catch (System.ServiceProcess.TimeoutException)
         {
@@ -210,6 +217,36 @@ public class WindowsServiceManager : IWindowsServiceManager
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or ArgumentException)
         {
             return new ServiceControlResult(ServiceControlOutcome.Failed, ex.Message);
+        }
+
+        // The files of the service are free only when its process has ended, which is after Windows reports it as stopped.
+        ServiceControlResult WaitForProcess() => _processes.WaitForExit(serviceName, timeout - clock.Elapsed)
+            ? ServiceControlResult.Success
+            : new ServiceControlResult(ServiceControlOutcome.Timeout,
+                $"the service stopped, but its process or the one of a dependent service did not end within {timeout.TotalSeconds:0.#} s");
+    }
+
+    /// <summary>Names of the services that <see cref="ServiceController.Stop()"/> stops before this one, also indirect ones.</summary>
+    [SupportedOSPlatform("windows")]
+    private static List<string> RunningDependents(string serviceName)
+    {
+        // Not the controller that stops the service: it keeps the dependent ones it returned and stops them later,
+        // which fails when they are disposed here.
+        using var service = new ServiceController(serviceName);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Add(service);
+        return [.. names];
+
+        void Add(ServiceController parent)
+        {
+            foreach (var dependent in parent.DependentServices)
+            {
+                using (dependent)
+                {
+                    if (dependent.Status != ServiceControllerStatus.Stopped && names.Add(dependent.ServiceName))
+                        Add(dependent);
+                }
+            }
         }
     }
 

@@ -571,37 +571,60 @@ public sealed class DeploymentService : IDeploymentService
     /// </summary>
     private async Task<List<string>?> StopServicesAsync(OperationRun run, Deployment deployment)
     {
-        var stopped = new List<string>();
+        // Read before the first stop, which also stops the services that depend on that one.
+        var stoppedBefore = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var service in deployment.StopServices)
+        {
+            if (await IsStoppedAsync(service))
+                stoppedBefore.Add(service);
+        }
+
         foreach (var service in deployment.StopServices)
         {
             run.Begin(DeploymentCodes.StepStopService, service);
-            bool wasStopped;
             ServiceControlResult result;
             try
             {
-                wasStopped = await _services.GetStatusAsync(service, CancellationToken.None) == ServiceStatus.Stopped;
                 result = await StopServiceAsync(run, service, deployment);
             }
             catch (Exception ex)
             {
                 // Nothing after this point would start the services this run stopped.
-                wasStopped = false;
                 result = new ServiceControlResult(ServiceControlOutcome.Failed, ex.Message);
             }
 
             if (!result.Succeeded)
             {
                 run.Fail(ServiceError(service, result));
+                // Also the failed one, when only its process still runs, and later ones that depend on a stopped one.
+                var stopped = new List<string>();
+                foreach (var candidate in deployment.StopServices)
+                {
+                    if (!stoppedBefore.Contains(candidate) && await IsStoppedAsync(candidate))
+                        stopped.Add(candidate);
+                }
+
                 await StartServicesAsync(run, Enumerable.Reverse(stopped), deployment);
                 return null;
             }
 
             run.Finish(StepResult.Success);
-            if (!wasStopped)
-                stopped.Add(service);
         }
 
-        return stopped;
+        return [.. deployment.StopServices.Where(s => !stoppedBefore.Contains(s))];
+    }
+
+    /// <summary>Whether the service is known to be stopped; false when its status cannot be read.</summary>
+    private async Task<bool> IsStoppedAsync(string service)
+    {
+        try
+        {
+            return await _services.GetStatusAsync(service, CancellationToken.None) == ServiceStatus.Stopped;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private async Task<ServiceControlResult> StopServiceAsync(OperationRun run, string service, Deployment deployment)

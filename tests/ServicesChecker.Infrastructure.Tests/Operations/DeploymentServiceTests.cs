@@ -463,6 +463,55 @@ public class DeploymentServiceTests : IDisposable
         _services.Calls.Should().Equal("stop:Svc A", "stop:Svc B", "stop:Svc B", "start:Svc A");
     }
 
+    [Theory]
+    [InlineData(ServiceStatus.Running, "stop:Svc A", "stop:Svc B", "start:Svc B", "start:Svc A")]
+    [InlineData(ServiceStatus.Stopped, "stop:Svc A", "stop:Svc B", "start:Svc A")]
+    public async Task Deploy_ServiceStopsButItsProcessDoesNotEnd_LeavesFilesAndStartsWhatThisRunStopped(
+        ServiceStatus before, params string[] calls)
+    {
+        WriteInstall("app.dll", "v0");
+        _services["Svc B"].Status = before;
+        _services["Svc B"].OnStop = () =>
+        {
+            _services["Svc B"].Status = ServiceStatus.Stopped;
+            return new ServiceControlResult(ServiceControlOutcome.Timeout, "its process still runs");
+        };
+        await PublishAndFetchAsync(("app.dll", "v1"));
+
+        var report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().Be(OperationStatus.Failed);
+        report.Errors.Should().Contain(new OperationMessage(DeploymentCodes.ServiceStopTimeout, "Svc B"));
+        _services.Calls.Should().Equal(calls);
+        _services["Svc B"].Status.Should().Be(before);
+        Install().Should().BeEquivalentTo(new Dictionary<string, string> { ["app.dll"] = "v0" });
+        BackupDirectories().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(ServiceControlOutcome.Success, "stop:Svc A", "stop:Svc B", "start:Svc B", "start:Svc A")]
+    [InlineData(ServiceControlOutcome.Timeout, "stop:Svc A", "start:Svc B", "start:Svc A")]
+    public async Task Deploy_StoppingAServiceStopsALaterOneTooAndTheRunFails_StartsBothAgain(
+        ServiceControlOutcome firstStop, params string[] calls)
+    {
+        WriteInstall("app.dll", "v0");
+        _services["Svc A"].OnStop = () =>
+        {
+            _services["Svc A"].Status = ServiceStatus.Stopped;
+            _services["Svc B"].Status = ServiceStatus.Stopped;
+            return new ServiceControlResult(firstStop);
+        };
+        await PublishAndFetchAsync(("app.dll", "v1"));
+
+        OperationReport report;
+        using (new FileStream(Path.Combine(_install, "app.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            report = await CreateService().DeployAsync("App B");
+
+        report.Status.Should().BeOneOf(OperationStatus.Failed, OperationStatus.RolledBack);
+        _services.Calls.Should().Equal(calls);
+        _services["Svc B"].Status.Should().Be(ServiceStatus.Running);
+    }
+
     [Fact]
     public async Task Deploy_UnexpectedErrorWhileStoppingAService_RestartsTheServicesStoppedSoFarAndLeavesFiles()
     {
