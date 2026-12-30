@@ -57,9 +57,46 @@ public class ServiceStopTests : IDisposable
         third.Succeeded.Should().BeTrue(third.Message);
     }
 
-    private async Task<InstalledTestService> StartAsync(TimeSpan linger)
+    [InstalledServiceFact]
+    public async Task TryStopAsync_ServiceOfAnotherAccount_WaitsUntilItsFilesAreFree()
     {
-        var service = new InstalledTestService(_app.Path, linger);
+        using var service = await StartAsync(TimeSpan.FromSeconds(3), asNetworkService: true);
+
+        var result = await _manager.TryStopAsync(service.Name, LongTimeout);
+
+        service.IsFileHeld.Should().BeFalse();
+        result.Succeeded.Should().BeTrue(result.Message);
+    }
+
+    [InstalledServiceFact]
+    public async Task TryStopAsync_DependentServiceIsStoppedToo_WaitsUntilItsFilesAreFree()
+    {
+        using var service = await StartAsync(TimeSpan.Zero);
+        using var dependent = await StartAsync(TimeSpan.FromSeconds(3), dependsOn: service.Name);
+
+        var result = await _manager.TryStopAsync(service.Name, LongTimeout);
+
+        (await _manager.GetStatusAsync(dependent.Name)).Should().Be(ServiceStatus.Stopped);
+        dependent.IsFileHeld.Should().BeFalse();
+        result.Succeeded.Should().BeTrue(result.Message);
+    }
+
+    [InstalledServiceFact]
+    public async Task TryStopAsync_StoppedEarlierAsADependentService_WaitsUntilItsFilesAreFree()
+    {
+        using var service = await StartAsync(TimeSpan.Zero);
+        using var dependent = await StartAsync(TimeSpan.FromSeconds(3), dependsOn: service.Name);
+        await _manager.StopAsync(service.Name);
+
+        var result = await _manager.TryStopAsync(dependent.Name, LongTimeout);
+
+        dependent.IsFileHeld.Should().BeFalse();
+        result.Succeeded.Should().BeTrue(result.Message);
+    }
+
+    private async Task<InstalledTestService> StartAsync(TimeSpan linger, bool asNetworkService = false, string? dependsOn = null)
+    {
+        var service = new InstalledTestService(_app.Path, linger, asNetworkService, dependsOn);
         try
         {
             var started = await _manager.TryStartAsync(service.Name, LongTimeout);

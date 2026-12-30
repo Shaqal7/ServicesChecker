@@ -32,13 +32,28 @@ public sealed class InstalledServiceFactAttribute : FactAttribute
 /// </summary>
 public sealed class InstalledTestService : IDisposable
 {
-    public InstalledTestService(string directory, TimeSpan linger)
+    /// <param name="asNetworkService">Runs as the network service account instead of the local system.</param>
+    /// <param name="dependsOn">Name of a service this one needs: stopping that one stops this one first.</param>
+    public InstalledTestService(string directory, TimeSpan linger, bool asNetworkService = false, string? dependsOn = null)
     {
         Name = $"sc-test-{Guid.NewGuid():N}"[..24];
         HeldFile = Path.Combine(directory, Name + ".held");
         var milliseconds = ((int)linger.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
-        ServiceControl("create", Name, "binPath=",
-            $"\"{HelperProcess.ExecutablePath}\" service \"{directory}\" \"{HeldFile}\" {milliseconds}", "start=", "demand");
+        List<string> arguments =
+        [
+            "create", Name, "binPath=",
+            $"\"{HelperProcess.ExecutablePath}\" service \"{directory}\" \"{HeldFile}\" {milliseconds}", "start=", "demand"
+        ];
+        if (asNetworkService)
+        {
+            // S-1-5-20 is the network service: it has to create its files in the directory.
+            Run("icacls.exe", directory, "/grant", "*S-1-5-20:(OI)(CI)M");
+            arguments.AddRange(["obj=", @"NT AUTHORITY\NetworkService"]);
+        }
+
+        if (dependsOn is not null)
+            arguments.AddRange(["depend=", dependsOn]);
+        Run("sc.exe", [.. arguments]);
     }
 
     public string Name { get; }
@@ -82,12 +97,12 @@ public sealed class InstalledTestService : IDisposable
     public void Dispose()
     {
         KillProcess();
-        ServiceControl("delete", Name);
+        Run("sc.exe", "delete", Name);
     }
 
-    private static void ServiceControl(params string[] arguments)
+    private static void Run(string tool, params string[] arguments)
     {
-        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"))
+        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, tool))
         {
             RedirectStandardOutput = true,
             UseShellExecute = false,
@@ -99,6 +114,6 @@ public sealed class InstalledTestService : IDisposable
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         if (process.ExitCode != 0)
-            throw new InvalidOperationException($"sc.exe {arguments[0]} failed ({process.ExitCode}): {output}");
+            throw new InvalidOperationException($"{tool} {arguments[0]} failed ({process.ExitCode}): {output}");
     }
 }
